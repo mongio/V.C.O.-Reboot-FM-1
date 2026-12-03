@@ -5,6 +5,7 @@ static uint8_t page_no, pattern_edit, lane, cursor, sr_edit_b, key_part[NKEYS], 
 static uint8_t last_pressure[NKEYS];
 static uint8_t keyboard_part, melody_edit, dirty, redraw=1;
 static const uint8_t partner_pages[]={5,10,6,7,8};
+static int factory_cursor=-1;
 static uint8_t partner_view,partner_page;
 static uint8_t live_page=1,focus_knob;
 static const uint8_t performance_controls[6][4]={
@@ -95,7 +96,7 @@ void app_init(void){
     keyboard_part=studio.machine<DOD?studio.machine:MS;live_page=studio.machine<DOD;vco_init();
 }
 static void select_part(int m){
-    partner_view=0;
+    factory_cursor=-1;partner_view=0;
     studio.machine=clamp(m,0,MACHINES-1);
     if(studio.machine<DOD)keyboard_part=studio.machine;
     live_page=studio.machine<DOD;focus_knob=0;
@@ -144,7 +145,7 @@ static void input_poll(void){
         if(down&(1u<<B_OCTUP))studio.octave=clamp(studio.octave+1,-3,3);
         goto keys_input;
     }
-    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.4");}
+    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.5");}
     if(down&(1u<<B_FX)){select_part(m>=DOD&&m<PT9?m+1:DOD);m=studio.machine;}
     if(down&(1u<<B_GLO)){
         int next=m==DR&&page_no==3?4:m==DR&&page_no==4?1:3;
@@ -152,7 +153,7 @@ static void input_poll(void){
     }
     if(down&(1u<<B_ENV)){if(m==MS||m==SH||m==MAKER){live_page=0;page_no=m==MAKER?4:3;pattern_edit=melody_edit=0;}}
     if(down&(1u<<B_LFO)){if(m==MS||m==SH){live_page=0;page_no=4;pattern_edit=melody_edit=0;}}
-    if(down&(1u<<B_ARP)){if(m==ORGAN){if(partner_view)select_part(ORGAN);else{partner_view=1;partner_page=0;live_page=0;page_no=partner_pages[0];}redraw=1;}if(m==SH){studio.val[SH][22]=(studio.val[SH][22]+1)%4;live_page=0;page_no=5;dirty=1;}}
+    if(down&(1u<<B_ARP)){if(m==ORGAN){factory_cursor=-1;if(partner_view)select_part(ORGAN);else{partner_view=1;partner_page=0;live_page=0;page_no=partner_pages[0];}redraw=1;}if(m==SH){studio.val[SH][22]=(studio.val[SH][22]+1)%4;live_page=0;page_no=5;dirty=1;}}
     if(down&(1u<<B_SEQ)){
         live_page=0;
         if(m==DR||m==SR){pattern_edit=!pattern_edit;lane=cursor=0;}
@@ -187,6 +188,14 @@ static void input_poll(void){
     d=plat_enc(EN_SELECT);
     int preset=plat_enc(EN_PRESET);
     if(d||preset)redraw=1;
+    int bank=partner_view?MACHINES:m;
+    int bank_size=factory_count(bank);
+    if(preset&&!pattern_edit&&!melody_edit&&bank_size){
+        int next=(factory_cursor<0&&preset<0?0:factory_cursor)+preset;
+        factory_cursor=((next%bank_size)+bank_size)%bank_size;
+        factory_apply(bank,factory_cursor);
+        app_say("Preset",factory_name(bank,factory_cursor));dirty=1;preset=0;
+    }
     if(pattern_edit){
         lane=set_value(lane,d,studio.machine==DR?6:3);
         if(preset){int p=m==DR?2:1;studio.val[m][p]=set_value(studio.val[m][p],preset,7);cursor=0;dirty=1;}
@@ -299,7 +308,7 @@ static void screen(void){
     if(!pattern_edit&&!melody_edit){instrument_screen(studio.machine);return;}
     int m=studio.machine;char buf[16];uint16_t amber=RGB(240,166,76),mint=RGB(126,226,187);
     cv_begin(240,54,C_BLACK);
-    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.4",amber);
+    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.5",amber);
     cv_text(183,3,&FONT_XS,vco_running()?"PLAY":"STOP",mint);
     cv_text(6,21,&FONT_M,m==DR&&page_no>=3?"Master recorder":titles[m],C_WHITE);cv_blit(0,0);
     cv_begin(240,138,C_BLACK);
@@ -340,7 +349,8 @@ void app_frame(void){
 }
 #ifdef PLAT_HOST
 int app_expect(const char *w,int *got){
-    if(!strcmp(w,"bars"))*got=studio.arr.bars;
+    if(!strcmp(w,"factory"))*got=factory_cursor;
+    else if(!strcmp(w,"bars"))*got=studio.arr.bars;
     else if(!strcmp(w,"track"))*got=ar_track;
     else if(!strcmp(w,"song"))*got=studio.arr.song;
     else if(!strcmp(w,"events"))*got=studio.arr.count;

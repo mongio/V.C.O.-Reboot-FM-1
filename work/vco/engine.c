@@ -12,6 +12,7 @@
 #define TAU 6.2831853f
 #define MAGIC 0x56434f32u
 Studio studio;
+#include "factory.inc"
 static float sine_table[513], organ_table[2][513], hz[128];
 static uint8_t registration[13], table_ready;
 static uint32_t seed=25173, tick_id;

@@ -37,3 +37,6 @@ void vco_release(int m,int note,int lower);
 void vco_hit(int kit,int lane,float strength);
 void vco_render(int32_t *lr,unsigned n,unsigned master);
 void vco_silence(void);
+int factory_count(int bank);
+const char *factory_name(int bank,int index);
+int factory_apply(int bank,int index);

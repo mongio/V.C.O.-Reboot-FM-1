@@ -99,6 +99,13 @@ $('route').onchange=()=>{
  dirty=true;panel();showRoute();drawKeys()
 };
 let partnerView=false;
+function presetBank(){return partnerView?10:m}
+action($('applyPreset'),()=>{
+ const index=Number($('factory').value),bank=presetBank();
+ releaseAll();
+ if(!x.factory_apply(bank,index))return;
+ dirty=true;panel();showRoute();drawKeys();drawKit();say('Preset: '+data.presets[bank][index]);
+});
 function choose(i,partner=false){
  releaseAll();partnerView=partner;m=i;x.set_machine(i);if(i<6)source=i;page=partner?5:0;variant=0;
  if(!armed&&i<6){track=partner?6:i;$('track').value=track}
@@ -107,6 +114,7 @@ function choose(i,partner=false){
  label($('brand'),brand);label($('model'),partner?'Bravissimo!':name);label($('desc'),partner?'SuperPartner · Ritmi, accompagnamento e registri Extra Men':desc);
  $('photo').src=data.images[i];$('photo').alt=i===7?'Schema della vaschetta a due molle':brand+' '+name;
  const [credit,url]=data.credits[i];$('credit').replaceChildren();if(url){const a=node('a',credit);a.href=url;a.target='_blank';a.rel='noopener';$('credit').append(a)}else label($('credit'),credit);
+ const patches=data.presets[presetBank()];$('presetRow').style.display=patches.length?'':'none';$('factory').replaceChildren();patches.forEach((name,n)=>option($('factory'),n,name));
  $('page').replaceChildren();(partner?[5,10,6,7,8]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
  panel();showRoute();drawKeys();drawKit();drawSteps();
 }

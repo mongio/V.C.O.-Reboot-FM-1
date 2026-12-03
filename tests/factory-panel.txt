@@ -1,0 +1,24 @@
+wait 800
+expect part 4
+turn PRESET 1
+wait 160
+expect factory 0
+expect live 1
+tap ARP
+wait 160
+turn PRESET 1
+wait 160
+expect factory 0
+expect page 5
+turn SELECT 1
+wait 160
+expect page 10
+turn PRESET -1
+wait 160
+expect factory 2
+turn ALGO -5
+wait 160
+expect part 0
+turn PRESET -1
+wait 160
+expect factory 2
