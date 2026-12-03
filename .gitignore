@@ -1,0 +1,9 @@
+__pycache__/
+/work/base/
+/work/vco/build/
+/editor/toolchain/
+/editor/core.wasm
+/editor/metadata.c
+/editor/metadata.so
+/tests/delay
+/tests/demo

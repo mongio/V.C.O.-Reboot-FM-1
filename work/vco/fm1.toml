@@ -1,0 +1,14 @@
+name = "vco-studio"
+title = "VCO Studio 0.3"
+id_prefix = "FM-1_7490003"
+usb_manufacturer = "VCO"
+usb_product = "VCO Studio FM-1"
+licence = "MPL-2.0"
+author = "VCO Studio project"
+tagline = "An electronic duo on FM-1"
+description = "Playable development build with two monosynths, two drum machines, two Farfisa instruments, delay, spring and internal ESP."
+tags = ["synth","groovebox","experimental"]
+ble = false
+usb_audio_in = false
+usb_audio_out = false
+o2 = ["engine.c"]

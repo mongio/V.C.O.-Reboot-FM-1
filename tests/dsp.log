@@ -1,0 +1,12 @@
+delay 159.0 measured 159.09 clock 12881 measured line 0 floor RMS 0.0 3.2 kHz vs 300 Hz dB -5.13
+delay 304.0 measured 304.22 clock 6737 measured line 6737 floor RMS 0.00035 3.2 kHz vs 300 Hz dB -15.86
+delay 451.0 measured 451.38 clock 4541 measured line 4541 floor RMS 0.01316 3.2 kHz vs 300 Hz dB -32.34
+delay 579.0 measured 579.55 clock 3537 measured line 3537 floor RMS 0.0242 3.2 kHz vs 300 Hz dB -52.86
+delay 600.0 measured 600.54 clock 3413 measured line 3413 floor RMS 0.02622 3.2 kHz vs 300 Hz dB -58.04
+feedback 65 1–2s 0.048647 17–18s 0.0 max 0.21576434
+feedback 88 1–2s 0.095437 17–18s 0.273378 max 0.7554224
+feedback 100 1–2s 0.128978 17–18s 0.484276 max 0.9999688
+Demo 247 ms, feedback 65
+Demo 451 ms, feedback 73
+Demo 600 ms, feedback 78
+Demo 579 ms, feedback 96
