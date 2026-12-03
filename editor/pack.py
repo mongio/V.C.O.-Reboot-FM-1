@@ -30,7 +30,7 @@ credits=[['Foto del modello · Soundgas','https://soundgas.com/products/korg-ms-
 imgs = ['data:image/webp;base64,' + b64((P / 'assets' / f'{i}.webp').read_bytes()) for i in range(len(models))]
 b=io.BytesIO()
 with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
- for name in ['bbd.inc','engine.c','engine.h','arranger.h','arranger.inc','rhythm.inc','pedals.inc','strings.inc','panels.h','LICENSE']:z.write(v/name,'vco/'+name)
+ for name in ['superpartner.inc','bbd.inc','engine.c','engine.h','arranger.h','arranger.inc','rhythm.inc','pedals.inc','strings.inc','panels.h','LICENSE']:z.write(v/name,'vco/'+name)
  for name in ['plat.h','plat_uid.h','fastmath.h']:z.write(P.parent/'work/base/include'/name,'include/'+name)
  z.write(P/'bridge.c','bridge.c')
  for f in ['app.c','app.h','instrument_ui.inc','arranger_ui.inc','frontpanels.h','fm1.toml','words.tsv']:z.write(v/f,'vco/'+f)
@@ -38,10 +38,10 @@ with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
  for f in ['fm1ota.js','fm1pkg.js','fm1ports.js','installer.html']:z.write(P.parent/'work/base/web'/f,'fm1-base/web/'+f)
  z.write(P/'installer.py','installer.py')
 js=(P/'app.js').read_text()
-package=P.parent/'dist/VCO_Studio_FM1_0_3_TEST.fwsc'
+package=P.parent/'dist/VCO_Reboot_FM1_0_4_TEST.fwsc'
 package.write_bytes((v/'build/vco-studio.fwsc').read_bytes())
 install_html=installer(P.parent/'work/base',package)
 payload=dict(installer=b64(install_html.encode()),models=models,credits=credits,images=imgs,wasm=b64((P/'core.wasm').read_bytes()),panels=panels,source=b64(b.getvalue()))
 h=(P/'layout.html').read_text().replace('__DATA__',json.dumps(payload,separators=(',',':'))).replace('__JS__',js)
-out=P.parent/'dist/VCO_Studio_FM1_0_3_Editor.html'
+out=P.parent/'dist/VCO_Reboot_FM1_0_4_Editor.html'
 out.write_text(h);print(out,out.stat().st_size)

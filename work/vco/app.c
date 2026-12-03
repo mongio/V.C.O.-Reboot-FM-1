@@ -4,6 +4,8 @@ static uint32_t last_keys,last_buttons,next_refresh;
 static uint8_t page_no, pattern_edit, lane, cursor, sr_edit_b, key_part[NKEYS], key_note[NKEYS], key_manual[NKEYS];
 static uint8_t last_pressure[NKEYS];
 static uint8_t keyboard_part, melody_edit, dirty, redraw=1;
+static const uint8_t partner_pages[]={5,10,6,7,8};
+static uint8_t partner_view,partner_page;
 static uint8_t live_page=1,focus_knob;
 static const uint8_t performance_controls[6][4]={
     {8,10,11,39},{8,9,10,23},{0,7,5,3},{0,1,4,3},{36,37,16,19},{0,1,7,23}
@@ -93,6 +95,7 @@ void app_init(void){
     keyboard_part=studio.machine<DOD?studio.machine:MS;live_page=studio.machine<DOD;vco_init();
 }
 static void select_part(int m){
+    partner_view=0;
     studio.machine=clamp(m,0,MACHINES-1);
     if(studio.machine<DOD)keyboard_part=studio.machine;
     live_page=studio.machine<DOD;focus_knob=0;
@@ -122,9 +125,11 @@ static void input_poll(void){
     int m=studio.machine;
     int d=plat_enc(EN_ALGO);
     if(d){
-        int next=set_value(arrange_view?MACHINES:m,d,MACHINES);
-        if(next==MACHINES){arrange_view=1;arrange_song=0;}
-        else{if(arrange_view){ar_armed=0;ar_close_recording();}arrange_view=0;select_part(next);m=studio.machine;}
+        int slot=arrange_view?MACHINES+1:partner_view?ORGAN+1:m+(m>ORGAN);
+        int next=set_value(slot,d,MACHINES+1);
+        if(next==MACHINES+1){arrange_view=1;arrange_song=0;}
+        else{if(arrange_view){ar_armed=0;ar_close_recording();}arrange_view=0;select_part(next>ORGAN?next-1:next);m=studio.machine;
+            if(next==ORGAN+1){partner_view=1;partner_page=0;live_page=0;page_no=partner_pages[0];}}
     }
     if((down&(1u<<B_SEQ))&&((buttons&(1u<<B_HOME))||(!arrange_view&&m!=DR&&m!=SR&&m!=SH))){
         arrange_view=1;arrange_song=0;down&=~((1u<<B_SEQ)|(1u<<B_HOME));redraw=1;
@@ -139,7 +144,7 @@ static void input_poll(void){
         if(down&(1u<<B_OCTUP))studio.octave=clamp(studio.octave+1,-3,3);
         goto keys_input;
     }
-    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("VCO STUDIO","0.3");}
+    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.4");}
     if(down&(1u<<B_FX)){select_part(m>=DOD&&m<PT9?m+1:DOD);m=studio.machine;}
     if(down&(1u<<B_GLO)){
         int next=m==DR&&page_no==3?4:m==DR&&page_no==4?1:3;
@@ -147,14 +152,15 @@ static void input_poll(void){
     }
     if(down&(1u<<B_ENV)){if(m==MS||m==SH||m==MAKER){live_page=0;page_no=m==MAKER?4:3;pattern_edit=melody_edit=0;}}
     if(down&(1u<<B_LFO)){if(m==MS||m==SH){live_page=0;page_no=4;pattern_edit=melody_edit=0;}}
-    if(down&(1u<<B_ARP)){if(m==SH){studio.val[SH][22]=(studio.val[SH][22]+1)%4;live_page=0;page_no=5;dirty=1;}}
+    if(down&(1u<<B_ARP)){if(m==ORGAN){if(partner_view)select_part(ORGAN);else{partner_view=1;partner_page=0;live_page=0;page_no=partner_pages[0];}redraw=1;}if(m==SH){studio.val[SH][22]=(studio.val[SH][22]+1)%4;live_page=0;page_no=5;dirty=1;}}
     if(down&(1u<<B_SEQ)){
         live_page=0;
         if(m==DR||m==SR){pattern_edit=!pattern_edit;lane=cursor=0;}
         else if(m==SH){melody_edit=!melody_edit;page_no=6;}
         else app_say("SEQ on DR, SR or SH","");
     }
-    if(down&(1u<<B_EDIT)){pattern_edit=melody_edit=0;page_no=live_page?0:(page_no+1)%pages[m];live_page=0;focus_knob=0;}
+    if(partner_view&&(down&(1u<<B_EDIT))){partner_page=(partner_page+1)%5;page_no=partner_pages[partner_page];focus_knob=0;}
+    else if(down&(1u<<B_EDIT)){pattern_edit=melody_edit=0;page_no=live_page?0:(page_no+1)%pages[m];live_page=0;focus_knob=0;}
     if(down&(1u<<B_SEL)){
         if(!pattern_edit&&!melody_edit&&(m==ORGAN||m==MS)){
             int linked=!studio.val[MS][35];studio.val[MS][35]=studio.val[MS][34]=linked;
@@ -184,6 +190,7 @@ static void input_poll(void){
     if(pattern_edit){
         lane=set_value(lane,d,studio.machine==DR?6:3);
         if(preset){int p=m==DR?2:1;studio.val[m][p]=set_value(studio.val[m][p],preset,7);cursor=0;dirty=1;}
+    }else if(partner_view&&(d||preset)){partner_page=set_value(partner_page,d+preset,4);page_no=partner_pages[partner_page];focus_knob=0;
     }else if(d||preset){
         int next=clamp((live_page?-1:page_no)+d+preset,m<DOD?-1:0,pages[m]-1);
         live_page=next<0;page_no=live_page?0:next;focus_knob=0;
@@ -213,7 +220,7 @@ keys_input:
             if(!arrange_view&&pattern_edit){for(int j=0;j<grid_length();j++)if(white[j]==k){set_step(j,2);cursor=j;break;}}
             else if(!arrange_view&&melody_edit){seq_push(note);post(0,SH,note,104);key_part[k]=SH;key_note[k]=note;}
             else if(keyboard_part==DR||keyboard_part==SR){int l=k%(keyboard_part==DR?6:4);post(2,keyboard_part-DR,l,touch_vel(k));}
-            else{int mode=keyboard_part==ORGAN?studio.val[ORGAN][36]:0;key_manual[k]=arrange_view&&keyboard_part==ORGAN?(ar_track==6?4:6):(mode==2?4:mode==1?6:0);post(key_manual[k],keyboard_part,note,touch_vel(k));key_part[k]=keyboard_part;key_note[k]=note;}
+            else{int mode=keyboard_part==ORGAN?studio.val[ORGAN][36]:0;key_manual[k]=arrange_view&&keyboard_part==ORGAN?(ar_track==6?4:6):(partner_view||mode==2?4:mode==1?6:0);post(key_manual[k],keyboard_part,note,touch_vel(k));key_part[k]=keyboard_part;key_note[k]=note;}
         }
         if(on&&was&&key_part[k]==MAKER){
             int pressure=touch_pressure(k);if(pressure!=last_pressure[k]){post(8,MAKER,key_note[k],pressure);last_pressure[k]=pressure;}
@@ -268,6 +275,7 @@ static const char *knob_value(int m,int idx,int v,char *buf){
     if(m==DR&&idx==9)return v?"II":"I";
     if(m==DR&&idx==10)v++;
     if(m==DR&&idx==11){buf[0]=v>=8?'B':'A';buf[1]='1'+v%8;buf[2]=0;return buf;}
+    if(m==ORGAN&&idx==43)return v?"Independent":"Organ level";
     if(m==ORGAN&&idx==38)return v?"Layered":"Staggered";
     if(m==SR&&idx==2)return varia[v];
     if(m==ORGAN&&idx==18)return key_names[v];
@@ -291,7 +299,7 @@ static void screen(void){
     if(!pattern_edit&&!melody_edit){instrument_screen(studio.machine);return;}
     int m=studio.machine;char buf[16];uint16_t amber=RGB(240,166,76),mint=RGB(126,226,187);
     cv_begin(240,54,C_BLACK);
-    cv_text(6,3,&FONT_XS,"VCO   /   STUDIO 0.3",amber);
+    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.4",amber);
     cv_text(183,3,&FONT_XS,vco_running()?"PLAY":"STOP",mint);
     cv_text(6,21,&FONT_M,m==DR&&page_no>=3?"Master recorder":titles[m],C_WHITE);cv_blit(0,0);
     cv_begin(240,138,C_BLACK);

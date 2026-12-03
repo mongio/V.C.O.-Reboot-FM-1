@@ -9,9 +9,9 @@ def installer(base,fw):
     s=(web/'installer.html').read_text().replace('/*LIB*/','\n'.join(parts)).replace('/*APP*/','null')
     for key,value in {'NAME':'VCO Studio','RES':'resources','RES_JA':'resources','REPO':'https://github.com/jvitkauskas/m-flasher','REPO_SHORT':'M-Flasher','LICENSE':'MPL-2.0','CREDITS':''}.items():s=s.replace('{{'+key+'}}',value)
     encoded=base64.b64encode(raw).decode()
-    meta=dict(product=product,version='0.3 TEST',backup=True,boot=None,res=None,pkg='data:application/octet-stream;base64,'+encoded)
+    meta=dict(product=product,version='0.4 TEST',backup=True,boot=None,res=None,pkg='data:application/octet-stream;base64,'+encoded)
     s=s.replace('/*META*/',json.dumps(meta)).replace('if (productOf(pkg) !== meta.product)',f'if (await sha256hex(pkg) !== "{hashlib.sha256(raw).hexdigest()}" || productOf(pkg) !== meta.product)')
     s=s.replace('href="../backup/"','href="https://github.com/jvitkauskas/m-flasher"').replace('Back up VCO Studio','M-Flasher · full backup').replace('href="../" data-t="manual"','href="?" data-t="manual"')
     s=s.replace('no warranty. Source:', 'no warranty. Backup and recovery:').replace('href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher', 'href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher')
-    s=s.replace('<h1>Install VCO Studio</h1>','<h1>VCO Studio 0.3 · FM-1</h1><p>Collega il tuo FM-1 con un cavo USB dati. Premi <b>Install</b> e autorizza MIDI SysEx. Attendi <b>Done</b> prima di scollegare lo strumento.</p>')
+    s=s.replace('<h1>Install VCO Studio</h1>','<h1>V.C.O. Reboot 0.4 · FM-1</h1><p>Collega il tuo FM-1 con un cavo USB dati. Premi <b>Install</b> e autorizza MIDI SysEx. Attendi <b>Done</b> prima di scollegare lo strumento.</p>')
     return s

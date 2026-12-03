@@ -33,7 +33,7 @@ static float envelope_follow, esp_band, esp_low, esp_prev, esp_pitch, esp_period
 static int esp_edge, esp_trigger,esp_synced,esp_locked;
 static float cross_offset;
 static float acc_phase, acc_gate, acc_inc, chord_gate;
-static int acc_note=48;
+
 static const int bpm_base=45;
 #include "arranger.inc"
 static float bend[2],wheel[2],sh_sample,sh_slew,pink_a,pink_b;
@@ -41,7 +41,7 @@ static int sh_clock_prev;
 void vco_bend(int m,int v){if(m==MS||m==SH)bend[m]=fm_clampf((v-8192)/8192.f,-1,1);}
 void vco_wheel(int m,int v){if(m==MS||m==SH)wheel[m]=v/127.f;}
 
-static float acc_chord_phase[5], brav_phase[3],brav_inc[3],brav_amp[3],brav_left;
+static float acc_chord_phase[5], brav_phase[3],brav_inc[3],brav_amp[3],brav_left[3];
 static unsigned brav_tick;
 static int detected_hz;
 int vco_frequency(void){return detected_hz;}
@@ -162,7 +162,7 @@ void vco_note(int m,int note,int vel,int lower){
     }
     if(m!=ORGAN&&m!=MAKER)return;
     int k=m==MAKER,lo=m==ORGAN&&(lower==1||(lower==0&&note<VAL(ORGAN,9))),idx=-1;
-    if(lo){push_key(&lower_keys,note);acc_note=note;}
+    if(lo)push_key(&lower_keys,note);
     for(int i=0;i<POLY;i++)if(tone[k][i].used&&tone[k][i].note==note&&tone[k][i].lower==lo){idx=i;break;}
     if(idx<0)for(int i=0;i<POLY;i++)if(!tone[k][i].used||!tone[k][i].gate){idx=i;break;}
     if(idx<0)idx=poly_next[k]++%POLY;
@@ -178,10 +178,12 @@ void vco_release(int m,int note,int lower){
     if(m==MS||m==SH||m==MAKER){int i=m==MAKER?2:m;pop_key(&held[i],note);key_target(i);}
     if(m!=ORGAN&&m!=MAKER)return;
     int k=m==MAKER;for(int i=0;i<POLY;i++)if(tone[k][i].note==note&&(m!=ORGAN||lower==0||tone[k][i].lower==(lower==1)))tone[k][i].gate=0;
-    if(m==ORGAN&&lower!=2){pop_key(&lower_keys,note);if(lower_keys.n)acc_note=lower_keys.key[lower_keys.n-1];}
+    if(m==ORGAN&&lower!=2)pop_key(&lower_keys,note);
 }
+#include "superpartner.inc"
 void vco_play(int yes){
-    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=brav_tick=0;brav_left=0;for(int i=0;i<3;i++)brav_amp[i]=0;phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;
+    partner_time=0;partner_pos=0;partner_last_style=0;extra_env=0;
+    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=brav_tick=0;for(int i=0;i<3;i++)brav_left[i]=brav_amp[i]=0;phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;
     seq_gate=arp_gate=0;gate_left=0;acc_gate=chord_gate=0;
 }
 int vco_running(void){return running;}
@@ -214,32 +216,46 @@ static void clock_sh(float interval){
 // select the first three chord degrees. DUET alternates the two outer notes.
 static void bravissimo_step(int style,float interval){
     static const uint16_t attacks[]={0,0x5555,0x6d6d,0x5555,0x5151,0x4949,0x6b6b,0x5555,0x5959,0x5555,0x5555,0x1111,0x5555,0x4545,0x0555,0x0111};
-    static const uint8_t contour[][8]={{0,1,2,3,2,1,0,1},{0,1,2,3,0,1,2,3},{3,2,1,0,3,2,1,0},{0,1,0,2,0,3,2,1}};
+    static const uint8_t contour[15][8]={
+        {0,1,2,3,2,1,0,1},{0,2,1,3,0,2,3,1},{3,2,1,0,3,2,1,0},
+        {0,1,0,2,0,3,2,1},{0,1,2,1,3,2,1,0},{0,3,1,2,3,1,0,2},
+        {0,1,2,3,0,1,2,3},{0,1,3,2,1,2,0,1},{3,1,2,0,2,1,0,1},
+        {0,1,2,3,0,1,2,3},{0,1,2,1,0,2,3,1},{0,2,0,1,0,3,0,2},
+        {3,2,1,0,0,1,0,2},{0,2,1,0,3,2,1,0},{0,1,2,0,2,3,1,0}
+    };
     if(!style||!lower_keys.n)return;
     int step=tick_id%(style>=14?12:16);
-    if(!(attacks[style]&(1u<<step)))return;
+    int arp_attack=attacks[style]&(1u<<step);
+    int duet_attack=(tick_id%2)==0;
+    if(!arp_attack&&!duet_attack)return;
     int notes[24],n=lower_keys.n;
     for(int i=0;i<n;i++){int j=i;while(j&&notes[j-1]>lower_keys.key[i]){notes[j]=notes[j-1];j--;}notes[j]=lower_keys.key[i];}
     int enabled[3],voices=0;
-    for(int l=0;l<3;l++)if(VAL(ORGAN,24+4*l))enabled[voices++]=l;
-    if(!voices)return;
-    int together=VAL(ORGAN,38),cycle=together?brav_tick:brav_tick/voices;
-    int octave=contour[(style-1)%4][cycle&7];
+    for(int l=0;l<3;l++)if(VAL(ORGAN,24+4*l)&&!VAL(ORGAN,25+4*l))enabled[voices++]=l;
+    int together=VAL(ORGAN,38),cycle=together||!voices?brav_tick:brav_tick/voices;
+    int octave=contour[style-1][cycle&7];
     for(int l=0;l<3;l++){
         int pos=24+4*l;
-        if(!VAL(ORGAN,pos)||(!together&&l!=enabled[brav_tick%voices])){brav_amp[l]=0;continue;}
-        int pitch=VAL(ORGAN,pos+1)?notes[(cycle&1)?n-1:0]:notes[l%n]+12*octave;
+        if(!VAL(ORGAN,pos)){brav_amp[l]=0;continue;}
+        if(VAL(ORGAN,pos+1)){if(!duet_attack)continue;}
+        else {
+            if(!arp_attack)continue;
+            if(!together&&l!=enabled[brav_tick%voices]){brav_amp[l]=0;continue;}
+        }
+        int pitch=VAL(ORGAN,pos+1)?notes[((tick_id/2)&1)?n-1:0]:notes[l%n]+12*octave;
         if(VAL(ORGAN,pos+2))pitch-=12;
         brav_inc[l]=hz[clamp(pitch,0,124)]/RATE;brav_phase[l]=0;brav_amp[l]=1;
+        brav_left[l]=interval*(0.55f+0.95f*UNIT(ORGAN,27));
     }
-    brav_tick++;brav_left=interval*(0.55f+0.95f*UNIT(ORGAN,27));
+    if(arp_attack)brav_tick++;
 }
 static float bravissimo_audio(void){
-    if(!running||!lower_keys.n||!VAL(ORGAN,20))brav_left=0;
-    float sample=0;float decay=brav_left>0?0.99958f+0.00037f*UNIT(ORGAN,27):0.982f;
-    if(brav_left>0)brav_left--;
+    float sample=0;
     for(int l=0;l<3;l++){
         if(brav_amp[l]<0.00005f)continue;
+        if(!running||!lower_keys.n||!VAL(ORGAN,20))brav_left[l]=0;
+        float decay=brav_left[l]>0?0.99958f+0.00037f*UNIT(ORGAN,27):0.982f;
+        if(brav_left[l]>0)brav_left[l]--;
         brav_phase[l]=wrap(brav_phase[l]+brav_inc[l]);
         float wave=sinus(brav_phase[l])+0.19f*sinus(2*brav_phase[l])+0.08f*sinus(3*brav_phase[l]);
         sample+=wave*brav_amp[l];brav_amp[l]*=decay;
@@ -263,14 +279,6 @@ static void beat(void){
     if(!VAL(SH,25)||(VAL(SH,25)==1&&VAL(DR,0)&&(mask&64)))clock_sh(interval);
     int style=VAL(ORGAN,20);
     bravissimo_step(style,interval);
-    if(style){
-        int s=tick_id%(style>=14?12:16);
-        if(s%(style>=14?12:8)==0)vco_hit(2,0,0.8f);
-        if(s%8==4)vco_hit(2,1,0.55f);
-        if(s%(style==2?2:4)==0)vco_hit(2,2,0.47f);
-        if(s%4==0){int bass=clamp(acc_note-12+((s/4)&1?7:0),0,127);acc_gate=1;acc_inc=hz[bass]/RATE;}
-        if(s%4==(style==2?1:2))chord_gate=1;
-    }
     phase_step[0]=(i+1)%dlen;if(!phase_step[0])measure_dr++;phase_step[1]=(j+1)%(VAL(SR,1)>=6?12:16);
     if(!phase_step[1])measure_sr++;
     tick_id++;step_left+=interval;
@@ -548,31 +556,34 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
     float sh_period=RATE/(0.1f*fm_exp2f(UNIT(SH,16)*8.228819f));
     TapeSettings tape={0.88f-0.73f*UNIT(DR,13),1+4*UNIT(DR,15),0.018f*UNIT(DR,14),41*UNIT(DR,16),5*UNIT(DR,17)};
     for(unsigned i=0;i<n;i+=2){
-        if(running){if(step_left<=0)beat();step_left--;
+        if(running){if(step_left<=0)beat();step_left--;partner_clock(VAL(ORGAN,20));
             if(VAL(SH,25)==2&&--sh_clock_left<=0){clock_sh(sh_period);sh_clock_left+=sh_period;}if(gate_left>0&&--gate_left<=0)seq_gate=0;}
         if(!(divider++&15))for(int k=0;k<3;k++)control_tick(k);
         vib_phase=wrap(vib_phase+5.3f/RATE);
         float vib=sinus(vib_phase),random=noise(),acc=0;
-        if(running&&VAL(ORGAN,20)){
+        if(running&&VAL(ORGAN,20)&&lower_keys.n){
             acc_phase=wrap(acc_phase+acc_inc);
             acc=acc_gate*sinus(acc_phase)*UNIT(ORGAN,22)*0.7f;
             if(VAL(ORGAN,23))for(int h=0;h<lower_keys.n&&h<5;h++){
                 acc_chord_phase[h]=wrap(acc_chord_phase[h]+hz[lower_keys.key[h]]/RATE);
                 acc+=chord_gate*UNIT(ORGAN,23)*sinus(acc_chord_phase[h])*0.15f;
             }
+            acc+=extra_voice(VAL(ORGAN,20));
             acc_gate*=0.99945f;chord_gate*=0.99925f;
         }
-        float org=organ_out(vib)+acc+drums_out(2,random)*UNIT(ORGAN,21);
+        float rhythm=drums_out(2,random)*UNIT(ORGAN,21);
+        float org=organ_out(vib);
         float arp=bravissimo_audio();
-        float ext=esp_process(VAL(MS,40)?org+arp:arp);
-        org=org*UNIT(ORGAN,37)+arp*UNIT(ORGAN,35);
+        float ext=esp_process(VAL(MS,40)?org+acc+rhythm+arp:arp);
+        float partner_gain=VAL(ORGAN,43)?1.f:UNIT(ORGAN,37);
+        org=org*UNIT(ORGAN,37)+(acc+rhythm)*partner_gain+arp*UNIT(ORGAN,35);
         float sr0=sr88_audio()*UNIT(SR,3),sr1=sr88_audio()*UNIT(SR,3);
         float srmean=0.5f*(sr0+sr1);
         float percussion=dr110_audio()*UNIT(DR,3)+srmean;
         float input=(org+mono_out(0,random,ext)+mono_out(1,random,0)+maker_out(vib,divider,atk,rel)+mono_out(2,random,0)+percussion)*0.30f;
         float main_r;pedal_pair(input,&input,&main_r,divider);
         float echo_return=bbd_process(input,&delay);
-        float spring=spring_out(input*UNIT(SPRING,0));
+        float spring=spring_out(input*UNIT(SPRING,0)+.30f*rhythm*partner_gain*UNIT(ORGAN,42));
         float left=sat(input*(1-UNIT(DOD,2))+echo_return*UNIT(DOD,2)+spring);
         float right=sat(main_r*(1-UNIT(DOD,3))+echo_return*UNIT(DOD,3)+spring);
         if(VAL(DR,12))cassette(&left,&right,&tape);

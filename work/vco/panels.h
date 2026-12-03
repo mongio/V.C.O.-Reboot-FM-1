@@ -48,11 +48,12 @@ static const Page organ_pages[]={
  {"Upper / manuals",{K("1 ft",8,1),K("Key split",127,60),K("Perc harmonic",8,3),K("Perc level",100,25)}},
  {"Lower drawbars",{K("8 ft",8,7),K("4 ft",8,6),K("2 2/3 ft",8,3),K("2 ft",8,0)}},
  {"Organ controls",{K("Vibrato",100,10),K("Sustain",100,10),K("Key voice",2,0),K("Volume",100,67)}},
- {"Superpartner study",{K("Rhythm",15,10),K("Rhythm level",100,0),K("Bass level",100,0),K("Chord level",100,0)}},
+ {"SuperPartner rhythm",{K("Rhythm",15,10),K("Rhythm level",100,0),K("Bass level",100,0),K("Chord level",100,0)}},
  {"Bravissimo I",{K("On I",1,1),K("Duet I",1,0),K("Low I",1,0),K("Decay",100,48)}},
  {"Bravissimo II",{K("On II",1,1),K("Duet II",1,0),K("Low II",1,0),K("Arp volume",100,84)}},
  {"Bravissimo III",{K("On III",1,1),K("Duet III",1,0),K("Low III",1,0),K("Arp monitor",100,0)}},
- {"Manuals / output",{K("Local keys",2,2),K("Organ direct",100,0),K("Lane timing",1,0),EMPTY}}
+ {"Manuals / output",{K("Local keys",2,2),K("Organ direct",100,0),K("Lane timing",1,0),EMPTY}},
+ {"Extra Men / spring",{K("Extra Men",1,0),K("Extra level",100,65),K("Drum spring",100,0),K("Part output",1,1)}}
 };
 static const Page maker_pages[]={
  {"Sections",{K("Strings 8 ft",100,66),K("Strings 4 ft",100,36),K("Poly level",100,0),K("Mono level",100,0)}},
@@ -71,7 +72,7 @@ static const Page spring_pages[]={{"Workshop spring",{K("Send",100,17),K("Decay"
 static const Page cs_pages[]={{"Stereo Chorus",{K("Speed",100,30),K("Width",100,55),K("Pedal on",1,0),EMPTY}}};
 static const Page pt_pages[]={{"Phaser",{K("Speed",100,30),K("Width",100,65),K("Feedback",100,45),K("Pedal on",1,0)}}};
 const Page *const panels[]={ms_pages,sh_pages,dr_pages,sr_pages,organ_pages,maker_pages,dod_pages,spring_pages,cs_pages,pt_pages};
-const uint8_t pages[]={16,9,5,2,10,7,2,1,1,1};
+const uint8_t pages[]={16,9,5,2,11,7,2,1,1,1};
 const char *const titles[]={"MS-20 late","SH-101","Boss DR-110","Sound Master SR-88","Farfisa PR-110R","Farfisa Soundmaker","DOD 680","Spring tank","Ibanez CS9","Ibanez PT9"};
 const char *const lane_name[2][7]={{"Kick","Snare","Closed hat","Open hat","Cymbal","Clap","Accent"},{"Kick","Snare","Hi-hat","Cymbal","","",""}};
 #undef K

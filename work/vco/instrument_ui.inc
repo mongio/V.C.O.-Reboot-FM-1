@@ -13,10 +13,10 @@ static void instrument_screen(int m){
     const uint16_t mint=RGB(126,226,187),gold=RGB(240,166,76);
     char digits[12],value[20];
     cv_begin(240,30,C_BLACK);
-    cv_text(6,3,(m==SR||m==MAKER)?&FONT_B:&FONT_M,art==MACHINES?"Cassette master":titles[m],C_WHITE);
+    cv_text(6,3,(m==SR||m==MAKER)?&FONT_B:&FONT_M,art==MACHINES?"Cassette master":partner_view?"Bravissimo!":titles[m],C_WHITE);
     if(live_page)cv_text(205,7,&FONT_XS,"LIVE",gold);
-    else{number(page_no+1,digits);int end=cv_text(191,8,&FONT_XS,digits,gold);
-        end=cv_text(end,8,&FONT_XS,"/",C_GRAY);number(pages[m],digits);cv_text(end,8,&FONT_XS,digits,C_GRAY);}
+    else{number(partner_view?partner_page+1:page_no+1,digits);int end=cv_text(191,8,&FONT_XS,digits,gold);
+        end=cv_text(end,8,&FONT_XS,"/",C_GRAY);number(partner_view?5:pages[m],digits);cv_text(end,8,&FONT_XS,digits,C_GRAY);}
     cv_blit(0,0);cv_begin(240,80,C_BLACK);
     for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
     cv_blit(0,30);cv_begin(240,130,C_BLACK);
@@ -44,6 +44,7 @@ static void instrument_screen(int m){
         if(vco_delay_ms()>300){number(2048000/vco_delay_ms(),digits);end=cv_text(61,107,&FONT_XS,"Clock",C_GRAY);
             end=cv_text(end+4,107,&FONT_XS,digits,gold);cv_text(end+3,107,&FONT_XS,"Hz",C_GRAY);}
         cv_text(185,107,&FONT_XS,studio.val[DOD][4]?"VCO MOD":"STOCK",mint);
+    }else if(partner_view){cv_text(5,107,&FONT_XS,"PLAY rhythm   Lower keys: chord",mint);
     }else if((m==MS||m==ORGAN)&&studio.val[MS][35]){
         cv_text(5,107,&FONT_XS,"ESP",mint);number(vco_frequency(),digits);
         int end=cv_text(30,107,&FONT_XS,digits,C_WHITE);cv_text(end+3,107,&FONT_XS,"Hz",C_GRAY);

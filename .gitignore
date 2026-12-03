@@ -7,3 +7,7 @@ __pycache__/
 /editor/metadata.so
 /tests/delay
 /tests/demo
+
+/tests/bravissimo
+/work/base
+/editor/toolchain

@@ -52,6 +52,7 @@ function ensureAudio(){
 action($('audio'),()=>{if(ctx?.state==='running'){stopAll();ctx.suspend().then(audioUI)}else ensureAudio()});
 function manualFor(n){
  if(armed)return track===6?1:track===4?2:0;
+ if(partnerView&&part()===4)return 1;
  const mode=val(4,36);
  return part()===4?(mode===2?1:mode===1?2:n<val(4,9)?1:2):0;
 }
@@ -97,15 +98,16 @@ $('route').onchange=()=>{
  x.write_value(4,37,linked?0:82);x.write_value(4,36,linked?2:1);
  dirty=true;panel();showRoute();drawKeys()
 };
-function choose(i){
- releaseAll();m=i;x.set_machine(i);if(i<6)source=i;page=0;variant=0;
- if(!armed&&i<6){track=i;$('track').value=track}
- document.querySelectorAll('nav button').forEach((b,j)=>{b.classList.toggle('sel',i===j);b.setAttribute('aria-current',i===j?'true':'false')});
+let partnerView=false;
+function choose(i,partner=false){
+ releaseAll();partnerView=partner;m=i;x.set_machine(i);if(i<6)source=i;page=partner?5:0;variant=0;
+ if(!armed&&i<6){track=partner?6:i;$('track').value=track}
+ document.querySelectorAll('nav button').forEach(b=>{const selected=+b.dataset.part===i&&Boolean(b.dataset.partner)===partner;b.classList.toggle('sel',selected);b.setAttribute('aria-current',selected?'true':'false')});
  const [brand,name,desc]=data.models[i];
- label($('brand'),brand);label($('model'),name);label($('desc'),desc);
+ label($('brand'),brand);label($('model'),partner?'Bravissimo!':name);label($('desc'),partner?'SuperPartner · Ritmi, accompagnamento e registri Extra Men':desc);
  $('photo').src=data.images[i];$('photo').alt=i===7?'Schema della vaschetta a due molle':brand+' '+name;
  const [credit,url]=data.credits[i];$('credit').replaceChildren();if(url){const a=node('a',credit);a.href=url;a.target='_blank';a.rel='noopener';$('credit').append(a)}else label($('credit'),credit);
- $('page').replaceChildren();data.panels[m].forEach((p,j)=>option($('page'),j,p.name));
+ $('page').replaceChildren();(partner?[5,10,6,7,8]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
  panel();showRoute();drawKeys();drawKit();drawSteps();
 }
 function showValue(i,v,k){
@@ -155,7 +157,7 @@ function bindNote(btn,fn){
 }
 function drawKeys(){
  const s=part(),kit=s===2||s===3,el=$('keys');el.replaceChildren();el.className=kit?'pads':'keys';
- label($('playTitle'),kit?'Pad ritmici':'Tastiera');label($('playSource'),(m>=6?'Sorgente effetti · ':'')+(s===4?(armed?(track===6?'PR-110R inferiore':'PR-110R superiore'):['PR-110R · Split','PR-110R · Superiore','PR-110R · Inferiore'][val(4,36)]):names[s]));
+ label($('playTitle'),kit?'Pad ritmici':'Tastiera');label($('playSource'),(m>=6?'Sorgente effetti · ':'')+(s===4?(partnerView&&!armed?'Bravissimo · Inferiore':armed?(track===6?'PR-110R inferiore':'PR-110R superiore'):['PR-110R · Split','PR-110R · Superiore','PR-110R · Inferiore'][val(4,36)]):names[s]));
  label($('oct'),'Do'+(base/12-1));$('lowerOct').disabled=kit||base<=12;$('upperOct').disabled=kit||base>=96;
  if(kit){drumNames[s-2].slice(0,s===2?6:4).forEach((name,i)=>{const b=node('button',name+' · '+(i+1));b.className='pad';b.dataset.lane=i;bindNote(b,id=>{if(ensureAudio())start(id,s,i,0,112)});el.append(b)})}
  else{white.forEach((o,j)=>{const b=keyButton(o,false);bindNote(b,id=>noteOn(id,base+o));el.append(b);
@@ -290,7 +292,7 @@ function tick(){
   if(m===2||m===3){const n=$('patternBox').querySelector('.grid')?.style.gridTemplateColumns.match(/repeat\((\d+)/);const length=n?+n[1]:16;const local=(x.vco_position(m-2)+length-1)%length;$('patternBox').querySelectorAll('[data-step]').forEach(b=>b.classList.toggle('current',+b.dataset.step===local))}
  }else document.querySelectorAll('.current').forEach(b=>b.classList.remove('current'));
 }
-names.forEach((name,i)=>{if(i===0||i===6)$('nav').append(node('h2',i===0?'Strumenti':'Effetti'));const b=node('button',name);action(b,()=>choose(i));$('nav').append(b)});
+names.forEach((name,i)=>{if(i===0||i===6)$('nav').append(node('h2',i===0?'Strumenti':'Effetti'));const b=node('button',name);b.dataset.part=i;action(b,()=>choose(i));$('nav').append(b);if(i===4){const sub=node('button','Bravissimo!');sub.dataset.part=i;sub.dataset.partner='1';action(sub,()=>choose(i,true));$('nav').append(sub)}});
 trackNames.forEach((s,i)=>option($('track'),i,s));for(let i=0;i<8;i++)option($('pat'),i,'P'+(i+1));
 $('src').href='data:application/zip;base64,'+data.source;
 choose(0);songUI();playUI();setInterval(tick,120);
