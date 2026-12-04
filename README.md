@@ -2,6 +2,16 @@
 
 V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor.
 
+## 0.6 TEST · new instruments, stronger monosynths, presets with names
+
+[Editor with installer](dist/VCO_Reboot_FM1_0_6_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_6_TEST.fwsc) · [Changes and controls](RELEASE-0.6.md)
+
+- **Korg DDM-110 / DDM-220** in one engine (8-bit, 16 kHz; synthesized voices in the public build) and the **Korg Poly-800** (8 voices, one shared filter, six-stage envelopes, chorus, chord memory).
+- **MS-20** (EARLY Korg35 or LATE OTA filter, self-oscillation, drive) and **SH-101** (IR3109-style filter over 10 octaves, envelopes at audio rate) rebuilt.
+- **SuperPartner / Bravissimo** as on the real panel: START KEY / CONTINUOUS, BASS / BASS GUITAR, CHORDS, ADD PERCUSSION, two rhythm tabs together, BALANCE and the Extra Men's p–f; the 15 rhythms re-transcribed.
+- **DOD 680**: the "crowd" noise is gone; the hiss now follows measurements of the duo's own recordings. **Hammond** two-spring tank.
+- **Named user presets** (16 per instrument) and **8 named scenes**; a SYSTEM page (CPU, battery, key backlight); 0.5 studios and scene files open in 0.6.
+
 ## Factory presets · 0.5 TEST
 
 The editor and FM-1 now share 21 named presets. Use the PRESET encoder on the instrument or the preset selector in the editor.
@@ -32,10 +42,11 @@ Back up the FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher) firs
 
 | Section | Models |
 | --- | --- |
-| Monosynths | Korg MS-20 (late revision), Roland SH-101 |
-| Drum machines | Boss DR-110, Sound Master SR-88 |
+| Monosynths | Korg MS-20 (early or late filter), Roland SH-101 |
+| Polysynth | Korg Poly-800 |
+| Drum machines | Boss DR-110, Sound Master SR-88, Korg DDM-110 / DDM-220 |
 | Keyboards | Farfisa Professional PR-110R with Bravissimo, Farfisa Soundmaker |
-| Effects | DOD 680 analog delay, spring reverb, Ibanez CS9 stereo chorus and PT9 phaser |
+| Effects | DOD 680 analog delay, Hammond two-spring reverb, Ibanez CS9 stereo chorus and PT9 phaser |
 
 The modified DOD 680 models a Reticon bucket-brigade delay. Past about 300 ms, the repeats darken, the clock whistle drops into the audible range and a diffuse, crowd-like noise rises underneath. The modified upper limit is adjustable from 550 to 600 ms. High feedback pushes the repeats into saturated self-oscillation. The demo plays the same material at **247, 451, 600 and 579 ms** in that order, with feedback raised for the final passage. It was rendered with the firmware engine.
 

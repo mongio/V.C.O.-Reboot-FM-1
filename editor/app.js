@@ -12,6 +12,11 @@ function action(el,fn){el.addEventListener('click',fn)}
 $('install').addEventListener('click',()=>{detachMidi();if(midiAccess)midiAccess.onstatechange=null;stopAll();if(ctx?.state==='running')ctx.suspend()});
 const names=data.models.map(m=>m[1]);
 const drumNames=[['Kick','Snare','Closed hat','Open hat','Cymbal','Clap','Accent'],['Kick','Snare','Hi-hat','Cymbal']];
+// 0.6: machine order MS SH DR SR ORGAN MAKER DDM P800 | DOD SPRING CS9 PT9; Bravissimo presets: bank 12
+const DDM=6,P800=7,DOD=8,SPRING=9,BRAV=12;
+const ddmNames=[['Bass drum','Snare','Low tom','High tom','Rim shot','Hand clap','Closed hat','Open hat','Cymbal','Accent'],['Low conga','High conga','Timbale','Low agogo','High agogo','Cowbell','Woodblock','Cabasa','Tambourine','Accent']];
+let ddmEdit=0;
+const isKit=s=>s===2||s===3||s===DDM;
 const trackNames=['MS-20','SH-101','DR-110','SR-88','110R superiore','Soundmaker','110R inferiore'];
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k','o','l','p'];
 const white=[0,2,4,5,7,9,11,12,14,16,17,19,21,23];
@@ -58,15 +63,16 @@ function manualFor(n){
 }
 function noteOn(id,n,velocity=106){
  if(held.has(id)||!ensureAudio())return;
- const s=part(),dr=s===2||s===3,man=manualFor(n);
- const note=dr?((n%12)%(s===2?6:4)):n;
+ const s=part(),dr=isKit(s),man=manualFor(n);
+ const note=dr?(s===DDM?(n%18):(n%12)%(s===2?6:4)):n;
  start(id,s,note,man,velocity);
 }
 function start(id,s,n,man,v){
  if(held.has(id))return;
  held.set(id,{s,n,man});
  if(armed&&!x.record_input(track,step,n,v))say('Memoria piena: 352 eventi. Cancella un passo per continuare.');
- if(s===2||s===3)x.vco_hit(s-2,n,v/127);
+ if(s===DDM)x.ddm_pad(n,v);
+ else if(s===2||s===3)x.vco_hit(s-2,n,v/127);
  else x.vco_note(s,n,v,man);
  highlight();if(armed){dirty=true;drawSteps()}
 }
@@ -74,7 +80,7 @@ function noteOff(id){
  const a=held.get(id);if(!a)return;held.delete(id);
  if(![...held.values()].some(b=>a.s===b.s&&a.n===b.n&&a.man===b.man)){
   if(armed)x.record_input(track,step,a.n,0);
-  if(a.s!==2&&a.s!==3)x.vco_release(a.s,a.n,a.man);
+  if(!isKit(a.s))x.vco_release(a.s,a.n,a.man);
  }
  highlight();
 }
@@ -99,7 +105,7 @@ $('route').onchange=()=>{
  dirty=true;panel();showRoute();drawKeys()
 };
 let partnerView=false;
-function presetBank(){return partnerView?10:m}
+function presetBank(){return partnerView?BRAV:m}
 action($('applyPreset'),()=>{
  const index=Number($('factory').value),bank=presetBank();
  releaseAll();
@@ -107,20 +113,20 @@ action($('applyPreset'),()=>{
  dirty=true;panel();showRoute();drawKeys();drawKit();say('Preset: '+data.presets[bank][index]);
 });
 function choose(i,partner=false){
- releaseAll();partnerView=partner;m=i;x.set_machine(i);if(i<6)source=i;page=partner?5:0;variant=0;
+ releaseAll();partnerView=partner;m=i;x.set_machine(i);if(i<DOD)source=i;page=partner?5:0;variant=0;
  if(!armed&&i<6){track=partner?6:i;$('track').value=track}
  document.querySelectorAll('nav button').forEach(b=>{const selected=+b.dataset.part===i&&Boolean(b.dataset.partner)===partner;b.classList.toggle('sel',selected);b.setAttribute('aria-current',selected?'true':'false')});
  const [brand,name,desc]=data.models[i];
  label($('brand'),brand);label($('model'),partner?'Bravissimo!':name);label($('desc'),partner?'SuperPartner · Ritmi, accompagnamento e registri Extra Men':desc);
- $('photo').src=data.images[i];$('photo').alt=i===7?'Schema della vaschetta a due molle':brand+' '+name;
- const [credit,url]=data.credits[i];$('credit').replaceChildren();if(url){const a=node('a',credit);a.href=url;a.target='_blank';a.rel='noopener';$('credit').append(a)}else label($('credit'),credit);
+ $('photo').src=partner?data.bravissimo:data.images[i];$('photo').alt=partner?'Farfisa SuperPartner Bravissimo':brand+' '+name;
+ const [credit,url]=partner?['Foto dell’inserzione Reverb segnalata da MatrixSynth','https://www.matrixsynth.com/2025/04/farfisa-superpartner-bravissimo.html']:data.credits[i];$('credit').replaceChildren();if(url){const a=node('a',credit);a.href=url;a.target='_blank';a.rel='noopener';$('credit').append(a)}else label($('credit'),credit);
  const patches=data.presets[presetBank()];$('presetRow').style.display=patches.length?'':'none';$('factory').replaceChildren();patches.forEach((name,n)=>option($('factory'),n,name));
- $('page').replaceChildren();(partner?[5,10,6,7,8]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
+ $('page').replaceChildren();(partner?[5,11,12,6,7,8,10]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
  panel();showRoute();drawKeys();drawKit();drawSteps();
 }
 function showValue(i,v,k){
- if(m===6&&i===0)return x.vco_delay_ms()+' ms';
- if(m===6&&i===5)return x.vco_delay_limit()+' ms';
+ if(m===DOD&&i===0)return x.vco_delay_ms()+' ms';
+ if(m===DOD&&i===5)return x.vco_delay_limit()+' ms';
  return k.labels?k.labels[v]:String(v);
 }
 function panel(){
@@ -137,9 +143,9 @@ function panel(){
    if(m===4&&[9,36].includes(i))releaseAll();
    x.write_value(m,i,+input.value);dirty=true;
    if(out)label(out,showValue(i,+input.value,k));
-   if(m===6&&i>=4)panel();
+   if(m===DOD&&i>=4)panel();
    showRoute();if(m===4&&i===36)drawKeys();
-   if(m===2||m===3)drawKit();
+   if(m===2||m===3||m===DDM)drawKit();
   };
   holder.append(line);
  });
@@ -164,14 +170,14 @@ function bindNote(btn,fn){
  btn.onclick=e=>{if(e.detail!==0)return;const id='assist'+(++serial);fn(id);setTimeout(()=>noteOff(id),380)};
 }
 function drawKeys(){
- const s=part(),kit=s===2||s===3,el=$('keys');el.replaceChildren();el.className=kit?'pads':'keys';
- label($('playTitle'),kit?'Pad ritmici':'Tastiera');label($('playSource'),(m>=6?'Sorgente effetti · ':'')+(s===4?(partnerView&&!armed?'Bravissimo · Inferiore':armed?(track===6?'PR-110R inferiore':'PR-110R superiore'):['PR-110R · Split','PR-110R · Superiore','PR-110R · Inferiore'][val(4,36)]):names[s]));
+ const s=part(),kit=isKit(s),el=$('keys');el.replaceChildren();el.className=kit?'pads':'keys';
+ label($('playTitle'),kit?'Pad ritmici':'Tastiera');label($('playSource'),(m>=DOD?'Sorgente effetti · ':'')+(s===4?(partnerView&&!armed?'Bravissimo · Inferiore':armed?(track===6?'PR-110R inferiore':'PR-110R superiore'):['PR-110R · Split','PR-110R · Superiore','PR-110R · Inferiore'][val(4,36)]):names[s]));
  label($('oct'),'Do'+(base/12-1));$('lowerOct').disabled=kit||base<=12;$('upperOct').disabled=kit||base>=96;
- if(kit){drumNames[s-2].slice(0,s===2?6:4).forEach((name,i)=>{const b=node('button',name+' · '+(i+1));b.className='pad';b.dataset.lane=i;bindNote(b,id=>{if(ensureAudio())start(id,s,i,0,112)});el.append(b)})}
+ if(kit){(s===DDM?[...ddmNames[0].slice(0,9),...ddmNames[1].slice(0,9)]:drumNames[s-2].slice(0,s===2?6:4)).forEach((name,i)=>{const b=node('button',name+' · '+(i+1));b.className='pad';b.dataset.lane=i;bindNote(b,id=>{if(ensureAudio())start(id,s,i,0,112)});el.append(b)})}
  else{white.forEach((o,j)=>{const b=keyButton(o,false);bindNote(b,id=>noteOn(id,base+o));el.append(b);
   if(j<white.length-1&&white[j+1]-o===2){const a=keyButton(o+1,true);a.style.left=(j+1)*100/white.length+'%';bindNote(a,id=>noteOn(id,base+o+1));el.append(a)}
  })}
- label($('keyHelp'),kit?'Suona i pad con il mouse o con i numeri da 1 a '+(s===2?6:4)+'.':'Tasti del computer: A W S E D F T G Y H U J K O L P. Puoi tenere premute più note.');
+ label($('keyHelp'),kit?(s===DDM?'Suona i pad con il mouse: le prime nove sono la DDM-110, le altre la DDM-220.':'Suona i pad con il mouse o con i numeri da 1 a '+(s===2?6:4)+'.'):'Tasti del computer: A W S E D F T G Y H U J K O L P. Puoi tenere premute più note.');
  highlight();
 }
 function highlight(){
@@ -183,7 +189,7 @@ action($('lowerOct'),()=>transpose(-12));action($('upperOct'),()=>transpose(12))
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.matches('input,select,textarea'))return;
  const k=e.key.toLowerCase(),s=part(),id='key'+e.code;
- if(s===2||s===3){const i=Number(k)-1;if(!Number.isInteger(i)||i<0||i>=(s===2?6:4))return;e.preventDefault();if(ensureAudio())start(id,s,i,0,110)}
+ if(isKit(s)){const i=Number(k)-1,n=s===DDM?9:s===2?6:4;if(!Number.isInteger(i)||i<0||i>=n)return;e.preventDefault();if(ensureAudio())start(id,s,s===DDM?9*ddmEdit+i:i,0,110)}
  else{const i=keys.indexOf(k);if(i<0)return;e.preventDefault();noteOn(id,base+i)}
 });
 window.addEventListener('keyup',e=>noteOff('key'+e.code));window.addEventListener('blur',releaseAll);
@@ -206,6 +212,7 @@ function drawKit(){
     tokens.forEach((v,i)=>x.local_note(i,v==='-'?128:v==='~'?129:+v));x.local_length(tokens.length);x.write_value(1,24,+!!tokens.length);dirty=true;panel();say('Sequenza SH-101 aggiornata.');
   });const row=node('div');row.className='row';row.append(entry,go);det.append(row,node('p','Inserisci i numeri MIDI separati da spazi. Usa - per una pausa e ~ per una legatura. Applica la sequenza e premi Play.'));box.append(det);return;
  }
+ if(m===DDM){drawDdm(open);return}
  if(m!==2&&m!==3)return;
  const k=m-2,id=k?val(3,1)*2+variant:val(2,1)*8+val(2,2);
  const n=x.kit_length(k,id),det=node('details');det.open=open;det.append(node('summary','Pattern locale · '+names[m]));
@@ -219,6 +226,23 @@ function drawKit(){
   refresh();action(b,()=>{x.toggle_step(k,id,s,l);dirty=true;refresh();if(!running()&&l<6&&(x.kit_step(k,id,s)&(1<<l))&&ensureAudio())x.vco_hit(k,l,.86)});grid.append(b)
  }});
  scroller.append(grid);det.append(scroller);det.append(node('p','Attiva la parte e premi Play per sentire questo ritmo.'));box.append(det)
+}
+function drawDdm(open){
+ const box=$('patternBox'),k=ddmEdit,id=val(DDM,4*k+1),n=val(DDM,12)+1,det=node('details');det.open=open;
+ det.append(node('summary','Pattern · '+(k?'DDM-220 Super Percussion':'DDM-110 Super Drums')));
+ const row=node('div');row.className='tools';
+ const enable=node('button',val(DDM,4*k)?'Macchina attiva':'Macchina spenta');enable.setAttribute('aria-pressed',!!val(DDM,4*k));
+ action(enable,()=>{x.write_value(DDM,4*k,+!val(DDM,4*k));dirty=true;panel();drawKit()});row.append(enable);
+ const sel=node('select');sel.setAttribute('aria-label','Macchina da modificare');option(sel,0,'DDM-110');option(sel,1,'DDM-220');sel.value=k;sel.onchange=()=>{ddmEdit=+sel.value;drawKit()};row.append(sel);
+ row.append(node('span','Pattern '+(id+1)+' / '+n+' passi'));det.append(row);
+ const scroller=node('div'),grid=node('div');scroller.className='gridscroll';grid.className='grid';grid.style.gridTemplateColumns='86px repeat('+n+', minmax(18px,1fr))';
+ ddmNames[k].forEach((name,l)=>{grid.append(node('label',name));for(let s=0;s<n;s++){
+  const b=node('button',s+1);b.dataset.step=s;b.setAttribute('aria-label',name+', passo '+(s+1));
+  const refresh=()=>{const on=!!(x.ddm_step(k,id,s)&(1<<l));b.setAttribute('aria-pressed',on);b.classList.toggle('on',on)};
+  refresh();action(b,()=>{x.ddm_toggle(k,id,s,l);dirty=true;refresh();if(!running()&&l<9&&(x.ddm_step(k,id,s)&(1<<l))&&ensureAudio())x.ddm_pad(9*k+l,110)});grid.append(b)
+ }});
+ scroller.append(grid);det.append(scroller);
+ det.append(node('p',x.ddm_samples()?'Suoni: i campioni di Mario (8 bit, 16 kHz).':'Suoni: sintesi a 8 bit e 16 kHz. I campioni veri si caricano solo nella versione personale.'));box.append(det)
 }
 function drawSteps(){
  const p=running()?x.ar_current():pattern(),n=x.pattern_length(p,0);
@@ -257,14 +281,14 @@ function download(blob,name){
 }
 action($('save'),()=>{
  if(armed&&running()){say('Ferma la registrazione prima di salvare la scena.');return}
- x.set_machine(m);const b=new Uint8Array(x.memory.buffer,x.scene_out(),x.scene_size());download(new Blob([b]),'VCO_Studio_03_scena.bin');dirty=false;say('Scena esportata.');
+ x.set_machine(m);const b=new Uint8Array(x.memory.buffer,x.scene_out(),x.scene_size());download(new Blob([b]),'VCO_Reboot_06_scena.bin');dirty=false;say('Scena esportata.');
 });
 $('load').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
-  if(file.size!==x.scene_size())throw Error('Dimensione diversa da una scena VCO Studio 0.2 / 0.3.');
+  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.6.');
   const raw=new Uint8Array(await file.arrayBuffer());new Uint8Array(x.memory.buffer,x.scene_in(),raw.length).set(raw);
-  if(!x.apply_scene())throw Error('La scena contiene dati non validi.');
+  if(!x.apply_scene_len(raw.length))throw Error('La scena contiene dati non validi.');
   held.clear();arm(false);dirty=false;step=0;choose(x.get_machine());songUI();playUI();say('Scena aperta: '+file.name);
  }catch(err){say(err.message)}
 };
@@ -277,7 +301,8 @@ function connectPort(){
   const cmd=status>>4,id='midi'+(status&15)+'-'+n,s=part();
   if(cmd===8||(cmd===9&&!v)){noteOff(id);return}
   if(cmd===9&&v){
-   if(s===2||s===3){const map={35:0,36:0,38:1,40:1,42:2,44:2,46:3,49:s===2?4:3,51:s===2?4:3,39:s===2?5:undefined};if(map[n]!==undefined&&ensureAudio())start(id,s,map[n],0,v)}
+   if(s===DDM){const gm=[36,38,45,48,37,39,42,46,49,64,63,65,68,67,56,76,69,54],i=gm.indexOf(n);if(i>=0&&ensureAudio())start(id,s,i,0,v)}
+   else if(s===2||s===3){const map={35:0,36:0,38:1,40:1,42:2,44:2,46:3,49:s===2?4:3,51:s===2?4:3,39:s===2?5:undefined};if(map[n]!==undefined&&ensureAudio())start(id,s,map[n],0,v)}
    else noteOn(id,n,v)
   }
   if(cmd===14)x.vco_bend(s,n+(v<<7));if(cmd===11&&n===1)x.vco_wheel(s,v);
@@ -297,10 +322,11 @@ function tick(){
   if(x.ar_current()!==activeView)drawSteps();
   const pos=x.ar_position();
   $('steps').querySelectorAll('button').forEach(b=>b.classList.toggle('current',+b.dataset.step===pos));
+  if(m===DDM){const n=val(DDM,12)+1;$('patternBox').querySelectorAll('[data-step]').forEach(b=>b.classList.toggle('current',false))}
   if(m===2||m===3){const n=$('patternBox').querySelector('.grid')?.style.gridTemplateColumns.match(/repeat\((\d+)/);const length=n?+n[1]:16;const local=(x.vco_position(m-2)+length-1)%length;$('patternBox').querySelectorAll('[data-step]').forEach(b=>b.classList.toggle('current',+b.dataset.step===local))}
  }else document.querySelectorAll('.current').forEach(b=>b.classList.remove('current'));
 }
-names.forEach((name,i)=>{if(i===0||i===6)$('nav').append(node('h2',i===0?'Strumenti':'Effetti'));const b=node('button',name);b.dataset.part=i;action(b,()=>choose(i));$('nav').append(b);if(i===4){const sub=node('button','Bravissimo!');sub.dataset.part=i;sub.dataset.partner='1';action(sub,()=>choose(i,true));$('nav').append(sub)}});
+names.forEach((name,i)=>{if(i===0||i===DOD)$('nav').append(node('h2',i===0?'Strumenti':'Effetti'));const b=node('button',name);b.dataset.part=i;action(b,()=>choose(i));$('nav').append(b);if(i===4){const sub=node('button','Bravissimo!');sub.dataset.part=i;sub.dataset.partner='1';action(sub,()=>choose(i,true));$('nav').append(sub)}});
 trackNames.forEach((s,i)=>option($('track'),i,s));for(let i=0;i<8;i++)option($('pat'),i,'P'+(i+1));
 $('src').href='data:application/zip;base64,'+data.source;
 choose(0);songUI();playUI();setInterval(tick,120);

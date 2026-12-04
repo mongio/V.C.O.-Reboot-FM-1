@@ -12,7 +12,9 @@
 #define TAU 6.2831853f
 #define MAGIC 0x56434f32u
 Studio studio;
+volatile int vco_governor;
 #include "factory.inc"
+enum { SPRING_A=733, SPRING_B=907 };   // 33.2 and 41.1 ms: the two springs's transit times
 static float sine_table[513], organ_table[2][513], hz[128];
 static uint8_t registration[13], table_ready;
 static uint32_t seed=25173, tick_id;
@@ -39,7 +41,8 @@ static const int bpm_base=45;
 #include "arranger.inc"
 static float bend[2],wheel[2],sh_sample,sh_slew,pink_a,pink_b;
 static int sh_clock_prev;
-void vco_bend(int m,int v){if(m==MS||m==SH)bend[m]=fm_clampf((v-8192)/8192.f,-1,1);}
+static float p8_bend;
+void vco_bend(int m,int v){if(m==MS||m==SH)bend[m]=fm_clampf((v-8192)/8192.f,-1,1);if(m==P800)p8_bend=fm_clampf((v-8192)/8192.f,-1,1);}
 void vco_wheel(int m,int v){if(m==MS||m==SH)wheel[m]=v/127.f;}
 
 static float acc_chord_phase[5], brav_phase[3],brav_inc[3],brav_amp[3],brav_left[3];
@@ -52,7 +55,8 @@ static float tank_lp[2], dispersion[2][8];
 static float cassette_lp[2],cassette_noise[2],wow_phase,flutter_phase;
 static int16_t tape_ring[2][256] PLAT_POOL;
 static unsigned tape_write;
-static int16_t spring_a[1031] PLAT_POOL, spring_b[1447] PLAT_POOL, chorus[512] PLAT_POOL;
+// 0.6: Hammond/Accutronics Type 4 long tank, two springs (the one Farfisa fitted and the duo also had outside)
+static int16_t spring_a[SPRING_A] PLAT_POOL, spring_b[SPRING_B] PLAT_POOL, chorus[512] PLAT_POOL;
 static unsigned spring_ix[2], chorus_write;
 static float wrap(float x){return x-(int)x;}
 static float sinus(float phase){
@@ -79,6 +83,9 @@ static float osc(float p,float d,int wave,float width){
     return (p<width?1.0f:-1.0f)+blep(p,d)-blep(q,d);
 }
 #include "rhythm.inc"
+#include "ddm.inc"
+static float soft(float x);
+#include "poly800.inc"
 #include "strings.inc"
 #include "pedals.inc"
 static void push_key(Held *h,int note){
@@ -120,6 +127,7 @@ void vco_defaults(void){
     studio=(Studio){.magic=MAGIC,.machine=ORGAN};
     ar_defaults();
     for(int m=0;m<MACHINES;m++)for(int p=0;p<4*pages[m];p++)studio.val[m][p]=panels[m][p/4].knob[p%4].initial;
+    ddm_defaults();
     for(int i=0;i<16;i++){
         studio.dr_length[i]=16;
         studio.kit[0][0][i]=(i%8==0?1:0)|(i%8==4?2:0)|(i%2==0?4:0)|(i%8==0?64:0);
@@ -154,6 +162,8 @@ void vco_note(int m,int note,int vel,int lower){
     if(note<0||note>127)return;
     if(m==MAKER)strings_key(note,1);
     if(m==DR||m==SR){vco_hit(m-DR,note%(m==DR?6:4),vel/127.0f);return;}
+    if(m==DDM){ddm_hit(note%DDM_VOICES,vel/127.0f);return;}
+    if(m==P800){p8_note(note,1);return;}
     if(m==MS||m==SH||(m==MAKER&&(!VAL(MAKER,11)||note>=65))){
         int i=m==MAKER?2:m;
         if(i==1&&VAL(SH,35)){if(!held[1].n)sh_latched.n=0;push_key(&sh_latched,note);}
@@ -175,6 +185,7 @@ void vco_pressure(int note,int amount){
 }
 void vco_release(int m,int note,int lower){
     if(m==MAKER)strings_key(note,0);
+    if(m==P800){p8_note(note,0);return;}
     if(m==MAKER&&note>=0&&note<128)maker_pressure[note]=0;
     if(m==MS||m==SH||m==MAKER){int i=m==MAKER?2:m;pop_key(&held[i],note);key_target(i);}
     if(m!=ORGAN&&m!=MAKER)return;
@@ -183,8 +194,8 @@ void vco_release(int m,int note,int lower){
 }
 #include "superpartner.inc"
 void vco_play(int yes){
-    partner_time=0;partner_pos=0;partner_last_style=0;extra_env=0;
-    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=brav_tick=0;for(int i=0;i<3;i++)brav_left[i]=brav_amp[i]=0;phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;
+    partner_time=0;partner_pos=partner_pos2=0;partner_last_style=0;extra_env=0;partner_waiting=1;bass_env=chord_env=0;
+    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=brav_tick=0;for(int i=0;i<3;i++)brav_left[i]=brav_amp[i]=0;phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
     seq_gate=arp_gate=0;gate_left=0;acc_gate=chord_gate=0;
 }
 int vco_running(void){return running;}
@@ -193,6 +204,9 @@ void vco_silence(void){
     vco_play(0);for(int i=0;i<3;i++){mono[i]=(Mono){0};held[i].n=0;drums[i]=(Drums){.clap_age=0};}
     accent_env=metal_attack=metal_body=clap_burst=clap_room=sn_shell=0;
     sr_body=sr_tick=sr_tail=sr_sn_tick=0;
+    for(int i=0;i<DDM_VOICES;i++)ddm_play[i].on=0;
+    for(int i=0;i<P8_VOICES;i++){p8[i]=(P8Voice){0};}
+    p8_fenv=0;p8_fstage=0;p8_keys_down=0;
     contact_count=0;lower_keys.n=sh_latched.n=0;for(int k=0;k<2;k++)for(int i=0;i<POLY;i++)tone[k][i].used=0;
 }
 static void clock_sh(float interval){
@@ -279,7 +293,8 @@ static void beat(void){
     if(VAL(SR,0))for(int l=0;l<4;l++)if(sr&(1<<l))vco_hit(1,l,0.9f);
     if(!VAL(SH,25)||(VAL(SH,25)==1&&VAL(DR,0)&&(mask&64)))clock_sh(interval);
     int style=VAL(ORGAN,20);
-    bravissimo_step(style,interval);
+    if(partner_ready())bravissimo_step(style,interval);
+    ddm_beat();
     phase_step[0]=(i+1)%dlen;if(!phase_step[0])measure_dr++;phase_step[1]=(j+1)%(VAL(SR,1)>=6?12:16);
     if(!phase_step[1])measure_sr++;
     tick_id++;step_left+=interval;
@@ -308,7 +323,10 @@ static float drums_out(int k,float n){
     }
     return sum;
 }
-typedef struct {float d1,d2,pw,g,h,res,rhp,level,vib,mod,cut,sub,noise;int wave1,wave2,submode,gate;} Control;
+typedef struct {float d1,d2,pw,g,h,res,rhp,level,vib,mod,cut,sub,noise;int wave1,wave2,submode,gate;
+    // 0.6: what the audio rate needs (MS-20 and SH-101): envelope rates, cutoff without and per unit of EG,
+    // the level besides the EG, the PWM's share of the EG
+    float ea,ed,es,er,lp_base,lp_env,hp_base,hp_env,lvl_add,vol,pw_env,pw_base;int rise,gate_vca;} Control;
 static Control ctrl[3];
 static float smooth_time(int v,float maximum){
     float x=v*0.01f;
@@ -326,12 +344,7 @@ static float env_tick(Env *e,int gate,int attack,int decay,float sustain,int rel
 }
 static float coeff(float v){return fm_clampf(1.4f*fm_exp2f(fm_clampf(v,0,1)*8-8),0.004f,0.86f);}
 // Late MS-20 OTA board: two buffered first-order sections with positive
-// feedback from their difference. Use a trapezoidal one-pole coefficient.
-static float ota_coeff(float cutoff){
-    float freq=42.0f*fm_exp2f(7.8f*fm_clampf(cutoff,0,1));
-    float t=fm_tanf((FM_PI/RATE)*freq);
-    return t/(1+t);
-}
+// feedback from their difference (coefficients: ota2x_coeff, at twice the rate).
 static float ota_pair(float input,float *z,float g,float peak,int highpass){
     float a=1-g;
     float band=a*(g*input+a*z[0]-z[1])/(1-g*peak*a);
@@ -340,6 +353,25 @@ static float ota_pair(float input,float *z,float g,float peak,int highpass){
     z[0]=2*first-z[0];z[1]=2*second-z[1];
     return highpass?drive-first:second;
 }
+// 0.6: RC envelope helpers. rc_rate: the per-sample coefficient for a time constant t seconds
+// (shape: the attack aims past 1, at 1.25, so 1.6 time constants reach the top, as a charging capacitor).
+static float rc_rate(float t,float shape){return fm_minf(1.f,1.f/(1.f+RATE*t/shape));}
+static float rc_env(Env *e,Control *c){
+    if(c->rise){c->rise=0;e->stage=1;}
+    if(!c->gate&&e->stage&&e->stage<3)e->stage=3;
+    if(c->gate&&!e->stage)e->stage=1;
+    switch(e->stage){
+    case 1:e->value+=(1.25f-e->value)*c->ea;if(e->value>=1){e->value=1;e->stage=2;}break;
+    case 2:e->value+=(c->es-e->value)*c->ed;break;
+    case 3:e->value-=e->value*c->er;if(e->value<0.00003f){e->value=0;e->stage=0;}break;
+    }
+    return e->value;
+}
+// tanh, close enough for analogue stages (|error| < 0.03), bounded to +-1
+static float soft(float x){x=fm_clampf(x,-3,3);return x*(27+x*x)/(27+9*x*x);}
+// tan(pi f / 44100) for the MS-20 at twice the rate; f in Hz up to ~15 kHz
+static float tan2x(float f){float x=fm_minf(f,15000.f)*(FM_PI/44100.f),x2=x*x;return x*(1+x2*(0.33333f+x2*(0.13333f+x2*0.05397f)));}
+static float ota2x_coeff(float cutoff){float t=tan2x(42.0f*fm_exp2f(7.8f*fm_clampf(cutoff,0,1)));return t/(1+t);}
 static void control_tick(int k){
     Mono *v=&mono[k];Control *c=&ctrl[k];int m=k==2?MAKER:k;
     int note=v->next,gate=v->gate;
@@ -357,7 +389,17 @@ static void control_tick(int k){
     static const uint8_t attacks[12]={12,10,4,8,9,7,12,9,28,8,1,1};
     if(k==1&&gate&&VAL(SH,32)==2&&v->lfo<0.1f*fm_exp2f(UNIT(SH,16)*8.228819f)*16/RATE)rise=1;
     int attack=preset<12?attacks[preset]:VAL(m,envpos);
-    float amp=env_tick(&v->env,gate,attack,VAL(m,envpos+1),UNIT(m,envpos+2),VAL(m,envpos+3),rise);
+    float amp;
+    if(k<2){
+        // 0.6: the EG runs at every sample (rc_env); here only its rates. Same time scale as 0.5,
+        // shorter minimums (attack 1.5 ms, decay and release 2 ms) and RC curves.
+        c->ea=rc_rate(0.0015f+3.0f*UNIT(m,envpos)*UNIT(m,envpos)*UNIT(m,envpos),1.6f);
+        c->ed=rc_rate(0.002f+1.7f*UNIT(m,envpos+1)*UNIT(m,envpos+1)*UNIT(m,envpos+1),1);
+        c->es=UNIT(m,envpos+2);
+        c->er=rc_rate(0.002f+1.4f*UNIT(m,envpos+3)*UNIT(m,envpos+3)*UNIT(m,envpos+3),1);
+        if(rise)c->rise=1;
+        c->gate=gate;amp=v->env.value;
+    }else amp=env_tick(&v->env,gate,attack,VAL(m,envpos+1),UNIT(m,envpos+2),VAL(m,envpos+3),rise);
     if(rise)v->age=0;
     v->prev_gate=gate;v->age+=16.0f/RATE;
     if(k==0){
@@ -407,17 +449,26 @@ static void control_tick(int k){
         }
         c->d1*=fm_exp2f(mod[1]);c->d2*=fm_exp2f(mod[2]);
         c->pw=fm_clampf(c->pw+0.45f*mod[3],0.03f,0.97f);
-        c->g=ota_coeff(UNIT(MS,10)+0.55f*(amp*UNIT(MS,21)+lfo*UNIT(MS,19)+mod[5])+envelope_follow*UNIT(MS,33)+wheel[0]*UNIT(MS,59));
-        c->h=ota_coeff(UNIT(MS,8)+0.55f*(amp*UNIT(MS,20)+lfo*UNIT(MS,18)+mod[4])+envelope_follow*UNIT(MS,42)+wheel[0]*UNIT(MS,58));
-        c->res=2.16f*UNIT(MS,11);c->rhp=2.16f*UNIT(MS,9);
-        c->level=fm_clampf(amp+envelope_follow*UNIT(MS,41)+mod[6],0,1)*UNIT(MS,39);
+        c->lp_base=UNIT(MS,10)+0.55f*(lfo*UNIT(MS,19)+mod[5])+envelope_follow*UNIT(MS,33)+wheel[0]*UNIT(MS,59);
+        c->lp_env=0.55f*UNIT(MS,21);
+        c->hp_base=UNIT(MS,8)+0.55f*(lfo*UNIT(MS,18)+mod[4])+envelope_follow*UNIT(MS,42)+wheel[0]*UNIT(MS,58);
+        c->hp_env=0.55f*UNIT(MS,20);
+        // 0.6: PEAK reaches self-oscillation (about 2.0) at 2/3 of the knob, screams at the top
+        c->res=3.0f*UNIT(MS,11);c->rhp=3.0f*UNIT(MS,9);
+        c->lvl_add=envelope_follow*UNIT(MS,41)+mod[6];c->vol=UNIT(MS,39);
+        c->level=fm_clampf(amp+c->lvl_add,0,1)*c->vol;
         if(esp_trigger&&esp_locked)detected_hz=(int)(esp_pitch+0.5f);
     }else if(k==1){
         c->d1=f*(float)(1<<VAL(SH,4))*0.5f;c->submode=VAL(SH,5);
-        float pwm=VAL(SH,7)==1?lfo:VAL(SH,7)==2?amp:1;
-        c->pw=0.5f-0.46f*pwm*UNIT(SH,6);
-        c->g=coeff(UNIT(SH,8)+0.49f*(amp*UNIT(SH,10)+lfo*UNIT(SH,19))+(note-60)*(1.0f/96)*UNIT(SH,11)+bend[1]*UNIT(SH,29));
-        c->res=4.05f*UNIT(SH,9);c->level=(VAL(SH,20)?gate:amp)*UNIT(SH,23);
+        float pwm=VAL(SH,7)==1?lfo:1;
+        c->pw_base=0.5f-0.46f*pwm*UNIT(SH,6);c->pw_env=VAL(SH,7)==2?0.46f*UNIT(SH,6):0;
+        c->pw=c->pw_base-c->pw_env*amp;
+        // 0.6: the IR3109's range (16 Hz .. 16 kHz over the knob, 10 octaves), the EG over the whole range,
+        // KYBD 100 = one octave per octave; the 0.5 curve stopped near 3 kHz
+        c->lp_base=0.04f+0.96f*UNIT(SH,8)+0.49f*lfo*UNIT(SH,19)+(note-60)*(1.0f/120)*UNIT(SH,11)+bend[1]*UNIT(SH,29);
+        c->lp_env=UNIT(SH,10);
+        c->res=5.2f*UNIT(SH,9);c->gate_vca=VAL(SH,20);c->vol=UNIT(SH,23);
+        c->level=(VAL(SH,20)?gate:amp)*c->vol;
     }else{
         static const uint8_t cut[]={28,43,67,50,40,65,30,75,64,58,36,62};
         static const uint8_t wave[]={0,0,0,1,1,1,2,2,0,1,0,1};
@@ -435,23 +486,48 @@ static float section(float x,float *s,float freq,float damp,int high){
 }
 static float mono_out(int k,float n,float ext){
     Control *c=&ctrl[k];Mono *v=&mono[k];
-    if(c->level<0.00001f)return 0;
-    float p=v->osc[0];v->osc[0]=wrap(p+c->d1);
-    if(k==0){
-        float q=v->osc[1];v->osc[1]=wrap(q+c->d2);
-        float a=c->wave1==3?n:osc(p,c->d1,c->wave1,c->pw);
-        float b=c->wave2==3?((p<0.5f)!=(q<0.5f)?1:-1):osc(q,c->d2,c->wave2==0?1:2,c->wave2==2?0.12f:0.5f);
-        float mix=a*UNIT(MS,3)+b*UNIT(MS,7)+ext*UNIT(MS,32);
-        float h=ota_pair(sat(mix),v->hp,c->h,c->rhp,1);
-        return ota_pair(sat(h),v->filter,c->g,c->res,0)*c->level;
-    }
-    if(k==1){
+    if(k<2){
+        float amp=rc_env(&v->env,c);
+        c->level=k==0?fm_clampf(amp+c->lvl_add,0,1)*c->vol:(c->gate_vca?c->gate:amp)*c->vol;
+        if(k==1)c->pw=fm_clampf(c->pw_base-c->pw_env*amp,0.04f,0.96f);
+        if(c->level<0.00001f&&!v->env.stage)return 0;
+        float p=v->osc[0];v->osc[0]=wrap(p+c->d1);
+        if(k==0){
+            float q=v->osc[1];v->osc[1]=wrap(q+c->d2);
+            float a=c->wave1==3?n:osc(p,c->d1,c->wave1,c->pw);
+            float b=c->wave2==3?((p<0.5f)!=(q<0.5f)?1:-1):osc(q,c->d2,c->wave2==0?1:2,c->wave2==2?0.12f:0.5f);
+            float mix=a*UNIT(MS,3)+b*UNIT(MS,7)+ext*UNIT(MS,32);
+            // 0.6: both filters at twice the rate (the input held), EG2 on the cutoffs at every sample.
+            // CHARACTER: LATE (OTA, 0.5's model) or EARLY (Korg35: harder diode feedback, more scream).
+            float g=ota2x_coeff(c->lp_base+c->lp_env*amp),h=ota2x_coeff(c->hp_base+c->hp_env*amp);
+            float drive=1.f+2.5f*UNIT(MS,MS_DRIVE),in=sat(mix*drive)*(1.f/drive)*(1.f+0.6f*UNIT(MS,MS_DRIVE));
+            float out=0;int os=vco_governor?1:2;
+            for(int r=0;r<os;r++){
+                float hp=ota_pair(in,v->hp,h,c->rhp,1);
+                float lp=VAL(MS,MS_FILTER)?ota_pair(sat(hp),v->filter,g,c->res,0)
+                                         :ota_pair(soft(1.6f*hp),v->filter,g,c->res*0.92f,0)*1.25f;
+                out+=lp;
+            }
+            return out*(os==2?0.5f:1.f)*c->level*1.9f;
+        }
+        // SH-101 / IR3109: four OTA one-poles with tanh at each stage, feedback from the fourth through the
+        // back-to-back diodes, twice the rate. Bass falls with resonance as on the original; partly made up.
         float subinc=c->d1*(c->submode?0.25f:0.5f);v->osc[1]=wrap(v->osc[1]+subinc);
         float input=UNIT(SH,0)*osc(p,c->d1,1,0.5f)+UNIT(SH,1)*osc(p,c->d1,2,c->pw)+UNIT(SH,2)*osc(v->osc[1],subinc,2,c->submode==2?0.25f:0.5f)+n*UNIT(SH,3);
-        float feed=sat(input*0.69f-c->res*v->filter[3]);
-        for(int j=0;j<4;j++){v->filter[j]+=c->g*(feed-v->filter[j]);feed=v->filter[j];}
-        return feed*c->level;
+        float x=fm_clampf(c->lp_base+c->lp_env*amp,0,1.05f);
+        float fc=fm_minf(16.f*fm_exp2f(10.f*x),15000.f),w=TAU*fc/44100.f,g=w/(1+w);
+        float drive=0.9f+1.6f*UNIT(SH,SH_DRIVE),out=0,*f=v->filter;int os=vco_governor?1:2;
+        if(os==1){w*=2;g=w/(1+w);}
+        for(int r=0;r<os;r++){
+            float u=soft(drive*0.7f*input-c->res*soft(f[3]));
+            f[0]+=g*(u-soft(f[0]));f[1]+=g*(soft(f[0])-soft(f[1]));
+            f[2]+=g*(soft(f[1])-soft(f[2]));f[3]+=g*(soft(f[2])-soft(f[3]));
+            out+=f[3];
+        }
+        return out*(os==2?0.5f:1.f)*(1.f+0.22f*c->res)*c->level*(1.55f/drive+0.45f);
     }
+    if(c->level<0.00001f)return 0;
+    float p=v->osc[0];v->osc[0]=wrap(p+c->d1);
     float w=c->wave1==2?sinus(p):osc(p,c->d1,c->wave1==0?1:2,0.5f);
     return section(w,v->filter,c->g,c->res,0)*c->level;
 }
@@ -513,15 +589,18 @@ static float esp_process(float in){
     esp_prev=esp_band;return VAL(MS,38)?esp_band:x;
 }
 static float spring_out(float x){
-    int16_t *buf[2]={spring_a,spring_b};int len[2]={1031,1447};float out=0;
+    // Two springs, each a recirculating transit with its own loss, dispersion (the "drip": all-passes that
+    // smear the upper partials over the round trip) and a slight difference so they beat. DECAY 0..100 gives
+    // about 0.4 .. 5 s (the Type 4 long tank: 2.75-4 s); DAMPING darkens each pass.
+    int16_t *buf[2]={spring_a,spring_b};static const int len[2]={SPRING_A,SPRING_B};float out=0;
+    float loop=0.62f+0.355f*UNIT(SPRING,1);
     for(int k=0;k<2;k++){
         int ix=spring_ix[k];float old=buf[k][ix]*(1.0f/32768);
-        tank_lp[k]+=(0.82f-0.69f*UNIT(SPRING,2))*(old-tank_lp[k]);
-        float f=x+tank_lp[k]*(0.35f+0.62f*UNIT(SPRING,1));
-        // Cascaded all-pass sections spread upper partials over the mechanical round trip.
-        for(int j=0;j<8;j++){float a=0.15f+0.67f*UNIT(SPRING,3)-j*0.012f;float z=dispersion[k][j]-a*f;dispersion[k][j]=f+a*z;f=z;}
+        tank_lp[k]+=(0.78f-0.62f*UNIT(SPRING,2)+0.04f*k)*(old-tank_lp[k]);
+        float f=x*(k?0.9f:1.f)+tank_lp[k]*loop;
+        for(int j=0;j<8;j++){float a=0.18f+0.66f*UNIT(SPRING,3)-j*0.012f-0.02f*k;float z=dispersion[k][j]-a*f;dispersion[k][j]=f+a*z;f=z;}
         buf[k][ix]=pcm(sat(f));spring_ix[k]=ix+1==len[k]?0:ix+1;out+=old;
-    }return 0.55f*out;
+    }return 0.6f*out;
 }
 // The modified unit has no measured maximum yet. This calibration scales the
 // extra travel beyond 330 ms without changing the documented normal maximum.
@@ -563,12 +642,7 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
         vib_phase=wrap(vib_phase+5.3f/RATE);
         float vib=sinus(vib_phase),random=noise(),acc=0;
         if(running&&VAL(ORGAN,20)&&lower_keys.n){
-            acc_phase=wrap(acc_phase+acc_inc);
-            acc=acc_gate*sinus(acc_phase)*UNIT(ORGAN,22)*0.7f;
-            if(VAL(ORGAN,23))for(int h=0;h<lower_keys.n&&h<5;h++){
-                acc_chord_phase[h]=wrap(acc_chord_phase[h]+hz[lower_keys.key[h]]/RATE);
-                acc+=chord_gate*UNIT(ORGAN,23)*sinus(acc_chord_phase[h])*0.15f;
-            }
+            acc=partner_accompaniment();
             acc+=extra_voice(VAL(ORGAN,20));
             acc_gate*=0.99945f;chord_gate*=0.99925f;
         }
@@ -580,13 +654,15 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
         org=org*UNIT(ORGAN,37)+(acc+rhythm)*partner_gain+arp*UNIT(ORGAN,35);
         float sr0=sr88_audio()*UNIT(SR,3),sr1=sr88_audio()*UNIT(SR,3);
         float srmean=0.5f*(sr0+sr1);
-        float percussion=dr110_audio()*UNIT(DR,3)+srmean;
+        float poly_r,poly_l=poly800_audio(&poly_r);
+        float percussion=dr110_audio()*UNIT(DR,3)+srmean+ddm_audio()*0.8f+0.5f*(poly_l+poly_r);
         float input=(org+mono_out(0,random,ext)+mono_out(1,random,0)+maker_out(vib,divider,atk,rel)+mono_out(2,random,0)+percussion)*0.30f;
         float main_r;pedal_pair(input,&input,&main_r,divider);
+        float p8_side=0.30f*0.5f*(poly_l-poly_r);input+=p8_side;main_r-=p8_side;   // the Poly-800's chorus is stereo
         float echo_return=bbd_process(input,&delay);
         float spring=spring_out(input*UNIT(SPRING,0)+.30f*rhythm*partner_gain*UNIT(ORGAN,42));
-        float left=sat(input*(1-UNIT(DOD,2))+echo_return*UNIT(DOD,2)+spring);
-        float right=sat(main_r*(1-UNIT(DOD,3))+echo_return*UNIT(DOD,3)+spring);
+        float left=sat(input*(1-UNIT(DOD,2))+(echo_return+0.65f*hiss_out[0])*UNIT(DOD,2)+spring);
+        float right=sat(main_r*(1-UNIT(DOD,3))+(echo_return+0.65f*hiss_out[1])*UNIT(DOD,3)+spring);
         if(VAL(DR,12))cassette(&left,&right,&tape);
         master_gain+=(master*(1.0f/4096)-master_gain)*0.012f;
         lr[i*2]=(int32_t)((left+previous_l)*0.5f*master_gain*8310000);lr[i*2+1]=(int32_t)((right+previous_r)*0.5f*master_gain*8310000);

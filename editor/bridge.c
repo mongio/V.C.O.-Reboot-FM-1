@@ -2,7 +2,18 @@
 #include "engine.h"
 #include <stddef.h>
 static int32_t audio[4096*2];
+// 0.6 scene file: the studio, then the DDM patterns. A 0.5 file (the studio alone, 3692 bytes) still opens.
+typedef struct {
+    uint32_t magic;
+    uint8_t val[10][64], kit[2][16][16], melody[STEPS], count;
+    uint8_t song[2][128],song_count[2],dr_length[16];
+    int8_t octave;
+    uint8_t machine;
+    Arrangement arr;
+} Studio05;
+static union { struct { Studio s; DdmBank d; } now; Studio05 old; } file;
 static Studio candidate;
+static struct { Studio s; DdmBank d; } out;
 void init_editor(void) {
     vco_defaults();
     studio.val[MS][34]=studio.val[MS][35]=0;
@@ -18,10 +29,26 @@ void write_value(int m,int p,int v){
     if(m==DR&&(p==1||p==2))studio.val[DR][6]=studio.dr_length[studio.val[DR][1]*8+studio.val[DR][2]]-1;
     if(m==DR&&p==6)studio.dr_length[studio.val[DR][1]*8+studio.val[DR][2]]=v+1;
 }
-int scene_size(void){return sizeof(Studio);}
-Studio *scene_out(void){return &studio;}
-Studio *scene_in(void){return &candidate;}
-int apply_scene(void){
+int scene_size(void){return sizeof out;}
+int scene_old_size(void){return sizeof(Studio05);}
+void *scene_out(void){out.s=studio;out.d=ddm;out.d.magic=0x44434f56u;return &out;}
+void *scene_in(void){return &file;}
+static int old_machine(int m){return m<DDM?m:m+2;}
+int apply_scene_len(int len){
+    if(len==(int)sizeof(Studio05)){
+        Studio05 *o=&file.old;Studio keep=studio;
+        vco_defaults();candidate=studio;studio=keep;
+        for(int m=0;m<10;m++)for(int p=0;p<64&&p<4*pages[old_machine(m)];p++)candidate.val[old_machine(m)][p]=o->val[m][p];
+        __builtin_memcpy(candidate.kit,o->kit,sizeof candidate.kit);__builtin_memcpy(candidate.melody,o->melody,sizeof candidate.melody);
+        candidate.count=o->count;__builtin_memcpy(candidate.song,o->song,sizeof candidate.song);
+        __builtin_memcpy(candidate.song_count,o->song_count,sizeof candidate.song_count);
+        __builtin_memcpy(candidate.dr_length,o->dr_length,sizeof candidate.dr_length);
+        candidate.octave=o->octave;candidate.machine=(uint8_t)old_machine(o->machine<10?o->machine:ORGAN);candidate.arr=o->arr;
+        candidate.magic=o->magic;
+    }else if(len==(int)sizeof out){
+        candidate=file.now.s;
+        if(file.now.d.magic==0x44434f56u)ddm=file.now.d;
+    }else return 0;
     if(candidate.magic!=0x56434f32u)return 0;
     for(int k=0;k<2;k++)for(int p=0;p<16;p++)for(int s=0;s<16;s++)
         if(candidate.kit[k][p][s]>(k?15:127))return 0;
@@ -35,6 +62,10 @@ int apply_scene(void){
 void set_machine(int m){studio.machine=m;}
 int get_machine(void){return studio.machine;}
 int kit_step(int k,int p,int s){return studio.kit[k][p][s];}
+int ddm_step(int k,int p,int s){return ddm.pattern[k][p][s];}
+void ddm_toggle(int k,int p,int s,int l){ddm.pattern[k][p][s]^=(uint16_t)(1u<<l);}
+void ddm_pad(int v,int vel){ddm_hit(v,vel/127.f);}
+int ddm_samples(void){return ddm_has_samples;}
 void toggle_step(int k,int p,int s,int l){studio.kit[k][p][s]^=(1<<l);}
 int kit_length(int k,int p){return k?(p>=12?12:16):studio.dr_length[p];}
 int select_pattern(int p){if(p>=0&&p<8)studio.arr.pattern=p;return studio.arr.pattern;}

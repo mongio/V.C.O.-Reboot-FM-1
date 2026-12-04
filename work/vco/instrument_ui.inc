@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "frontpanels.h"
+#include "frontpanels06.h"
 static void slot_text(int x,int y,const char *label,uint16_t color){
     char buf[32];label_copy(buf,label,sizeof buf);
     int len=0;while(buf[len])len++;
@@ -8,17 +9,29 @@ static void slot_text(int x,int y,const char *label,uint16_t color){
     cv_text(x,y+1,&FONT_T,buf,color);
 }
 static void instrument_screen(int m){
+    // the photographs keep the 0.5 order (ten sections, then the cassette); 0.6 adds two without one yet
     int art=m==DR&&!live_page&&page_no>=3?MACHINES:m;
-    const uint16_t *palette=panel_pal[art];const uint8_t *pixels=panel_pixels[art];
+    int pic=art==MACHINES?10:m<DDM?m:m>=DOD?m-2:-1;
+    const uint16_t *palette=pic>=0?panel_pal[pic]:0;const uint8_t *pixels=pic>=0?panel_pixels[pic]:0;
+    // 0.6: the SuperPartner/Bravissimo panel (the Reverb listing MatrixSynth showed) and the Hammond tank Mario sent
+    if(partner_view){palette=pal_bravissimo;pixels=pixels_bravissimo;}
+    else if(m==SPRING){palette=pal_spring;pixels=pixels_spring;}
     const uint16_t mint=RGB(126,226,187),gold=RGB(240,166,76);
     char digits[12],value[20];
     cv_begin(240,30,C_BLACK);
     cv_text(6,3,(m==SR||m==MAKER)?&FONT_B:&FONT_M,art==MACHINES?"Cassette master":partner_view?"Bravissimo!":titles[m],C_WHITE);
     if(live_page)cv_text(205,7,&FONT_XS,"LIVE",gold);
     else{number(partner_view?partner_page+1:page_no+1,digits);int end=cv_text(191,8,&FONT_XS,digits,gold);
-        end=cv_text(end,8,&FONT_XS,"/",C_GRAY);number(partner_view?5:pages[m],digits);cv_text(end,8,&FONT_XS,digits,C_GRAY);}
+        end=cv_text(end,8,&FONT_XS,"/",C_GRAY);number(partner_view?PARTNER_PAGES:pages[m],digits);cv_text(end,8,&FONT_XS,digits,C_GRAY);}
     cv_blit(0,0);cv_begin(240,80,C_BLACK);
-    for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
+    if(pixels)for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
+    else{   // DDM and Poly-800: a drawn front, black with the maker's band, until there are photographs
+        uint16_t band=m==DDM?RGB(196,40,36):RGB(70,120,190);
+        cv_rect(0,6,240,68,RGB(24,24,26));cv_rect(0,58,240,6,band);
+        cv_text(12,14,&FONT_M,"KORG",C_WHITE);
+        cv_text(92,20,&FONT_B,m==DDM?"DDM-110 / DDM-220":"POLY-800",band);
+        cv_text(12,38,&FONT_XS,m==DDM?"Super Drums  /  Super Percussion":"Programmable Polyphonic Synthesizer",C_GRAY);
+    }
     cv_blit(0,30);cv_begin(240,130,C_BLACK);
     cv_text(5,1,&FONT_B,live_page?"Performance":panels[m][page_no].label,gold);
     for(int k=0;k<4;k++){

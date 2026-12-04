@@ -6,75 +6,130 @@ typedef struct {
     uint8_t steps, subdivisions, registration;
     uint32_t kick, snare, hat, open_hat, bass, fifth, chord, extra;
 } PartnerStyle;
+// 0.6: one bar per rhythm, re-transcribed as the organ rhythm units of the time played them (no
+// published Farfisa data: the SuperPartner's own diode matrix is in its service manual). Lanes:
+// bass drum, snare/rim (clave on the Latin ones), closed cymbal, open cymbal, bass, bass on the fifth,
+// chords, Extra Men. Extra Men registrations follow the Professional 110 owner's manual.
 static const PartnerStyle partner_styles[]={
     {0}, // off
-    {16,4,WAH,       0x4141,0x1084,0x5555,0x0800,0x4141,0x4100,0x2492,0x4294}, // bossa nova
-    {16,4,TROMBONE|TRUMPETS,0x8585,0x4824,0xdddd,0x2020,0x8181,0x8100,0x4a4a,0x9248}, // samba
-    {16,4,WAH,       0x1111,0x1010,0x5757,0x4040,0x4141,0x4040,0x5454,0x444c}, // cha cha
-    {16,4,PIANO,     0x4101,0x1010,0x5555,0x0400,0x4101,0x4000,0x4444,0x4492}, // beguine
-    {16,4,TRUMPETS,  0x4101,0x1248,0x5555,0x0040,0x4181,0x4100,0x2492,0x2488}, // rumba
-    {16,4,TROMBONE|TRUMPETS,0x4921,0x2484,0x6db6,0x2000,0x4921,0x4800,0x9248,0x44a2}, // afro
-    {16,4,WAH,       0x0501,0x1010,0x5555,0x4000,0x1515,0x1100,0x4444,0x5050}, // shake
-    {24,6,WAH|TROMBONE|TRUMPETS,0x011001,0x040040,0x451451,0x100000,0x051051,0x050000,0x410410,0x110440}, // R&B
-    {24,6,TRUMPETS,  0x041041,0x040040,0x451451,0x040040,0x041041,0x041000,0x040040,0x110410}, // swing
-    {16,4,BANJO,     0x0101,0x1010,0x1111,0x1000,0x0101,0x0100,0x1010,0x5050}, // fox trot
-    {24,6,PIANO,     0x011001,0x040040,0x555555,0x400000,0x011001,0x011000,0x104104,0x145145}, // slow rock
-    {16,4,WAH,       0x0101,0xd1d0,0x1111,0x0010,0x0101,0x0100,0x1010,0x1014}, // march
-    {16,4,TRUMPETS,  0x1511,0x8100,0x5151,0x0080,0x1511,0x1100,0x5050,0x8110}, // tango
-    {18,6,TROMBONE|TRUMPETS,0x00001,0x01040,0x11451,0x10000,0x01001,0x01000,0x01040,0x11040}, // jazz waltz
-    {12,4,TRUMPETS,  0x001,0x110,0x111,0,0x001,0,0x110,0x110} // waltz
+    {16,4,WAH,0x4141,0x2449,0x5555,0x0,0x4141,0x4100,0x1224,0x4444}, // bossa nova
+    {16,4,TROMBONE|TRUMPETS,0x909,0x5444,0xffff,0x4040,0x909,0x900,0x4a4a,0x5151}, // samba
+    {16,4,WAH,0x101,0x1511,0x5555,0x1010,0x141,0x100,0x5444,0x1511}, // cha cha
+    {16,4,PIANO,0x141,0x1010,0x5555,0x0,0x101,0x100,0x5050,0x1149}, // beguine
+    {16,4,TRUMPETS,0x109,0x1449,0x5555,0x0,0x909,0x900,0x4444,0x4848}, // rumba
+    {16,4,TROMBONE|TRUMPETS,0x449,0x9090,0x6d6d,0x4040,0x449,0x440,0x441,0x2549}, // afro
+    {16,4,WAH,0x5151,0x1010,0x5555,0x0,0x5151,0x5100,0x1010,0x4444}, // shake
+    {24,6,WAH|TROMBONE|TRUMPETS,0x1401,0x40040,0x451451,0x0,0x11011,0x11000,0x40040,0x410410}, // rhythm & blues
+    {24,6,TRUMPETS,0x41041,0x400000,0x441441,0x0,0x41041,0x40040,0x40040,0x400400}, // swing
+    {16,4,BANJO,0x101,0x1010,0x1111,0x0,0x101,0x100,0x1010,0x1010}, // fox trot
+    {24,6,PIANO,0x1401,0x40040,0x555555,0x0,0x1401,0x1000,0x554554,0x554554}, // slow rock
+    {16,4,WAH,0x101,0x7454,0x101,0x0,0x1111,0x1010,0x4444,0x1111}, // march
+    {16,4,TRUMPETS,0x1919,0x4040,0x1111,0x0,0x1919,0x1010,0x1111,0x909}, // tango
+    {18,6,TROMBONE|TRUMPETS,0x1,0x1040,0x11441,0x0,0x1041,0x1000,0x10410,0x10400}, // jazz waltz
+    {12,4,TRUMPETS,0x1,0x110,0x111,0x0,0x1,0x0,0x110,0x110}, // waltz
 };
-static float partner_time,extra_env;
-static unsigned partner_pos;
+static float partner_time,extra_env,step_len=RATE/8.f;
+static unsigned partner_pos,partner_pos2,partner_waiting;
 static int partner_last_style;
 static float extra_phase[5];
-// The chord played on the lower manual supplies the notes for the extra players.
+// The accompaniment's voices (0.6): BASS (the pedal tone: round, sustained) and BASS GUITAR (plucked,
+// a sawtooth through a closing filter), CHORDS held for most of the step (organ staccato) or, with
+// ADD PERCUSSION, struck and decaying; BALANCE sets bass against chords.
+static float bass_env,bass_pluck,bass_lp,bass_saw,chord_hold,chord_env,chord_click;
+static int partner_root(void){
+    int root=lower_keys.key[0];
+    for(int i=1;i<lower_keys.n;i++)if(lower_keys.key[i]<root)root=lower_keys.key[i];
+    return root;
+}
+// START KEY: the rhythm waits on its downbeat until the lower manual is played (then runs on)
+static int partner_ready(void){return !VAL(ORGAN,SP_START)||!partner_waiting;}
 static void partner_step(int style){
     const PartnerStyle *p=&partner_styles[style];
-    uint32_t bit=1u<<partner_pos;
-    if(bit&p->kick)vco_hit(2,0,.84f);
-    if(bit&p->snare)vco_hit(2,1,.62f);
-    if(bit&p->hat)vco_hit(2,2,.48f);
-    if(bit&p->open_hat)vco_hit(2,3,.44f);
+    uint32_t bit=1u<<partner_pos,mask=0;
+    int second=VAL(ORGAN,SP_RHYTHM2);
+    // Two tabs pressed together: the drums of both, each on its own bar length
+    if(second&&second!=style){const PartnerStyle *q=&partner_styles[second];
+        uint32_t b2=1u<<partner_pos2;
+        mask=(b2&q->kick?1u:0)|(b2&q->snare?2u:0)|(b2&q->hat?4u:0)|(b2&q->open_hat?8u:0);
+        if(++partner_pos2>=q->steps)partner_pos2=0;}
+    mask|=(bit&p->kick?1u:0)|(bit&p->snare?2u:0)|(bit&p->hat?4u:0)|(bit&p->open_hat?8u:0);
+    float accent=partner_pos==0?1.f:0.86f;
+    if(mask&1)vco_hit(2,0,.84f*accent);
+    if(mask&2)vco_hit(2,1,.62f*accent);
+    if(mask&4)vco_hit(2,2,.48f*accent);
+    if(mask&8)vco_hit(2,3,.44f);
     if(lower_keys.n){
-        if(bit&p->bass){
-            int root=lower_keys.key[0];
-            for(int i=1;i<lower_keys.n;i++)if(lower_keys.key[i]<root)root=lower_keys.key[i];
-            acc_inc=hz[clamp(root-12+((bit&p->fifth)?7:0),0,127)]/RATE;
-            acc_gate=1;
+        if((bit&p->bass)&&VAL(ORGAN,SP_BASS)){
+            int root=partner_root();
+            acc_inc=hz[clamp(root-12+((bit&p->fifth)?7:0)-(root>=60?12:0),0,127)]/RATE;
+            acc_gate=1;bass_env=1;bass_pluck=1;
         }
-        if(bit&p->chord)chord_gate=1;
+        if(bit&p->chord){chord_gate=1;chord_env=1;chord_click=1;chord_hold=step_len*(VAL(ORGAN,SP_PERC)?0.4f:1.6f);}
         if(bit&p->extra)extra_env=1;
     }
     if(++partner_pos>=p->steps)partner_pos=0;
 }
 static void partner_clock(int style){
     if(style!=partner_last_style){
-        partner_last_style=style;partner_pos=0;partner_time=0;
-        acc_gate=chord_gate=extra_env=0;
+        partner_last_style=style;partner_pos=partner_pos2=0;partner_time=0;
+        acc_gate=chord_gate=extra_env=0;partner_waiting=1;
     }
     if(!style)return;
+    if(VAL(ORGAN,SP_START)&&partner_waiting){
+        if(!lower_keys.n)return;
+        partner_waiting=0;partner_pos=partner_pos2=0;partner_time=0;
+    }
     if(partner_time<=0){
+        step_len=RATE*60.f/((bpm_base+VAL(DR,7))*partner_styles[style].subdivisions);
         partner_step(style);
-        partner_time+=RATE*60.f/((bpm_base+VAL(DR,7))*partner_styles[style].subdivisions);
+        partner_time+=step_len;
     }
     partner_time--;
+}
+// One sample of bass + chords (the 0.5 sine bass and chord, now voiced as the panel's buttons)
+static float partner_accompaniment(void){
+    float bal=UNIT(ORGAN,SP_BALANCE),bass_gain=fm_minf(1.f,2.f*(1.f-bal)),chord_gain=fm_minf(1.f,2.f*bal);
+    int type=VAL(ORGAN,SP_BASS);float out=0;
+    acc_phase=wrap(acc_phase+acc_inc);
+    if(type&1)out+=bass_env*(sinus(acc_phase)+0.22f*sinus(2*acc_phase))*0.72f;   // BASS: the pedal voice
+    if(type&2){                                                                   // BASS GUITAR: plucked
+        float saw=2*acc_phase-1-blep(acc_phase,acc_inc);
+        float cut=0.02f+0.30f*bass_pluck;bass_lp+=cut*(saw-bass_lp);bass_saw+=cut*(bass_lp-bass_saw);
+        out+=bass_saw*bass_env*1.1f;
+    }
+    out*=UNIT(ORGAN,22)*bass_gain;
+    bass_env*=type&2?0.99975f:0.99962f;bass_pluck*=0.9965f;
+    if(VAL(ORGAN,23)){
+        float c=0;
+        for(int h=0;h<lower_keys.n&&h<5;h++){
+            acc_chord_phase[h]=wrap(acc_chord_phase[h]+hz[lower_keys.key[h]]/RATE);
+            float ph=acc_chord_phase[h];
+            c+=sinus(ph)+0.35f*sinus(2*ph)+0.18f*sinus(4*ph);   // the lower manual's flutes 8' 4' 2'
+        }
+        if(chord_hold>0)chord_hold--;else chord_env*=VAL(ORGAN,SP_PERC)?0.9992f:0.993f;
+        if(VAL(ORGAN,SP_PERC))chord_env*=0.99985f;
+        float click=VAL(ORGAN,SP_PERC)?chord_click*0.6f*noise():0;chord_click*=0.985f;
+        out+=(c*chord_env+click)*UNIT(ORGAN,23)*0.13f*chord_gain;
+    }
+    return out;
 }
 static float extra_voice(int style){
     if(!style||!VAL(ORGAN,40)||!VAL(ORGAN,41)||!lower_keys.n||extra_env<.00015f)return 0;
     unsigned reg=partner_styles[style].registration;
+    // p-f: soft and dark .. loud and bright
+    float pf=UNIT(ORGAN,SP_PF),bright=0.45f+0.9f*pf;
     float sum=0;
     for(int i=0;i<lower_keys.n&&i<5;i++){
         float p=extra_phase[i]=wrap(extra_phase[i]+hz[lower_keys.key[i]]/RATE);
-        float fundamental=sinus(p),second=sinus(2*p),third=sinus(3*p);
+        float fundamental=sinus(p),second=sinus(2*p)*bright,third=sinus(3*p)*bright;
         float voice=0;
         if(reg&WAH)voice+=.40f*fundamental+.52f*second*extra_env+.65f*third*(1-extra_env);
-        if(reg&TRUMPETS)voice+=(fundamental+.48f*second+.32f*third)*(1-extra_env*.9f)*.8f;
+        if(reg&TRUMPETS)voice+=(fundamental+.48f*second+.32f*third*bright)*(1-extra_env*.9f)*.8f;
         if(reg&TROMBONE)voice+=.55f*(sinus(acc_phase)+.36f*fundamental);
         if(reg&PIANO)voice+=fundamental+.48f*extra_env*third;
-        if(reg&BANJO)voice+=.48f*fundamental+extra_env*(third+.48f*sinus(5*p));
+        if(reg&BANJO)voice+=.48f*fundamental+extra_env*(third+.48f*sinus(5*p)*bright);
         sum+=voice;
     }
     extra_env*=reg&(PIANO|BANJO)? .9991f:.99955f;
-    return sum*.11f*extra_env*UNIT(ORGAN,41);
+    return sum*.11f*extra_env*UNIT(ORGAN,41)*(0.45f+0.9f*pf);
 }

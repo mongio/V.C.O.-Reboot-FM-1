@@ -2,8 +2,15 @@
 #pragma once
 #include <stdint.h>
 #include "arranger.h"
-enum { MS, SH, DR, SR, ORGAN, MAKER, DOD, SPRING, CS9, PT9, MACHINES };
-enum { MAXP=64, LANES=7, STEPS=100 };
+// 0.6: the Korg DDM-110/220 and the Korg Poly-800 join the instruments (before the effects, so "m < DOD"
+// still means an instrument). Saved 0.5 scenes are moved to the new order when loaded (app.c).
+enum { MS, SH, DR, SR, ORGAN, MAKER, DDM, P800, DOD, SPRING, CS9, PT9, MACHINES };
+enum { MAXP=80, LANES=7, STEPS=100 };
+// 0.6 controls added after the 0.5 pages (their indices stay)
+enum { MS_FILTER=64, MS_DRIVE=65, SH_DRIVE=36 };
+// the SuperPartner's panel (0.6): START KEY/CONTINUOUS, BASS / BASS GUITAR, ADD PERCUSSION, a second rhythm tab,
+// BALANCE (bass against chords), the Extra Men's p-f
+enum { SP_START=44, SP_BASS=45, SP_PERC=46, SP_RHYTHM2=47, SP_BALANCE=48, SP_PF=49 };
 typedef struct {
     uint32_t magic;
     uint8_t val[MACHINES][MAXP], kit[2][16][16], melody[STEPS], count;
@@ -19,6 +26,13 @@ extern const uint8_t pages[MACHINES];
 extern const char *const titles[MACHINES];
 extern const char *const lane_name[2][7];
 extern Studio studio;
+// the DDM-110/220's patterns: two machines x 32 patterns x 16 steps, bits 0-8 the voices, bit 9 the accent
+typedef struct {uint32_t magic;uint16_t pattern[2][32][16];} DdmBank;
+extern DdmBank ddm;
+extern const char *const ddm_voice_name[19];
+void ddm_hit(int voice,float vel);
+extern const int ddm_has_samples;
+void p8_note(int note,int on);
 void vco_defaults(void);
 int vco_valid(void);
 int vco_delay_ms(void);
@@ -37,6 +51,10 @@ void vco_release(int m,int note,int lower);
 void vco_hit(int kit,int lane,float strength);
 void vco_render(int32_t *lr,unsigned n,unsigned master);
 void vco_silence(void);
+// 0.6 CPU governor (app.c, from plat_cpu_pct): 0 normal; 1 the Poly-800 at 4 voices and the MS-20/SH-101 filters at
+// the single rate; 2 the Poly-800 at 2 voices. Voices over the limit are released (they fade), never cut.
+extern volatile int vco_governor;
 int factory_count(int bank);
 const char *factory_name(int bank,int index);
 int factory_apply(int bank,int index);
+int factory_scope(int bank,int k);
