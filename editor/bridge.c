@@ -31,7 +31,7 @@ void write_value(int m,int p,int v){
 }
 int scene_size(void){return sizeof out;}
 int scene_old_size(void){return sizeof(Studio05);}
-void *scene_out(void){out.s=studio;out.d=ddm;out.d.magic=0x44434f56u;return &out;}
+void *scene_out(void){out.s=studio;out.d=ddm;out.d.magic=0x37444456u;return &out;}
 void *scene_in(void){return &file;}
 static int old_machine(int m){return m<DDM?m:m+2;}
 int apply_scene_len(int len){
@@ -47,7 +47,11 @@ int apply_scene_len(int len){
         candidate.magic=o->magic;
     }else if(len==(int)sizeof out){
         candidate=file.now.s;
-        if(file.now.d.magic==0x44434f56u)ddm=file.now.d;
+        if(file.now.d.magic==0x37444456u)ddm=file.now.d;
+        else if(file.now.d.magic==0x44434f56u){   // a 0.6 scene: DDM in the 0.6 order, new controls at their start
+            for(int k=0;k<2;k++)for(int p=0;p<32;p++)for(int i=0;i<16;i++)file.now.d.pattern[k][p][i]=ddm_remap06(file.now.d.pattern[k][p][i],k);
+            file.now.d.magic=0x37444456u;ddm=file.now.d;vco_fill_new(candidate.val);
+        }
     }else return 0;
     if(candidate.magic!=0x56434f32u)return 0;
     for(int k=0;k<2;k++)for(int p=0;p<16;p++)for(int s=0;s<16;s++)

@@ -38,6 +38,26 @@ static float cross_offset;
 static float acc_phase, acc_gate, acc_inc, chord_gate;
 
 static const int bpm_base=45;
+// 0.7 sends: per source, the share through the pedals, into the DOD, into the spring, and the pan (L/R gains)
+enum { S_MS, S_SH, S_DR, S_SR, S_ORGAN, S_PARTNER, S_ARP, S_MAKER, S_DDM, S_P800, SOURCES };
+typedef struct {float ped,dod,spr,l,r;} SendGain;
+static SendGain send_gain[SOURCES];
+static float send_env[SOURCES];
+// machine and the indices of its PEDALS, DOD, SPRING, PAN controls
+static const uint8_t send_map[SOURCES][5]={
+    {MS,68,69,70,71},{SH,40,41,42,43},{DR,20,21,22,23},{SR,8,9,10,11},
+    {ORGAN,52,53,54,55},{ORGAN,52,56,54,55},{ORGAN,58,57,54,59},
+    {MAKER,28,29,30,31},{DDM,16,17,18,19},{P800,48,49,50,51}};
+static void sends_update(void){
+    for(int s=0;s<SOURCES;s++){
+        const uint8_t *k=send_map[s];float pan=UNIT(k[0],k[4]);
+        send_gain[s]=(SendGain){UNIT(k[0],k[1]),UNIT(k[0],k[2]),UNIT(k[0],k[3]),fm_minf(1.f,2.f*(1.f-pan)),fm_minf(1.f,2.f*pan)};
+    }
+}
+const float sync_beats[9]={0,0.25f,1/3.f,0.5f,0.75f,2/3.f,1,1.5f,2};
+// cycles per second of one division at the master tempo (sync 1..8)
+float tempo_hz(int sync){return (float)(bpm_base+VAL(DR,7))/(60.f*sync_beats[sync]);}
+
 #include "arranger.inc"
 static float bend[2],wheel[2],sh_sample,sh_slew,pink_a,pink_b;
 static int sh_clock_prev;
@@ -45,8 +65,17 @@ static float p8_bend;
 void vco_bend(int m,int v){if(m==MS||m==SH)bend[m]=fm_clampf((v-8192)/8192.f,-1,1);if(m==P800)p8_bend=fm_clampf((v-8192)/8192.f,-1,1);}
 void vco_wheel(int m,int v){if(m==MS||m==SH)wheel[m]=v/127.f;}
 
-static float acc_chord_phase[5], brav_phase[3],brav_inc[3],brav_amp[3],brav_left[3];
-static unsigned brav_tick;
+static float acc_chord_phase[5];
+typedef struct {float phase[2],inc[2],amp,lp,hold;int voices;unsigned idx;} BravLine;
+static BravLine brav[3];
+static float brav_led[3];
+// Controls added after 0.6 (index >= 4 x its 0.6 pages): a 0.6 studio, preset or scene has zeros there, so they
+// take their initial values (sends at 100, pans in the middle, sync off ...)
+const uint8_t pages06[MACHINES]={17,10,5,2,13,7,4,9,2,1,1,1};
+void vco_fill_new(uint8_t (*val)[MAXP]){
+    for(int m=0;m<MACHINES;m++)for(int p=4*pages06[m];p<4*pages[m];p++)val[m][p]=panels[m][p/4].knob[p%4].initial;
+}
+float vco_brav_led(int l){return l>=0&&l<3?brav_led[l]:0;}
 static int detected_hz;
 int vco_frequency(void){return detected_hz;}
 int vco_esp_gate(void){return esp_trigger;}
@@ -195,7 +224,7 @@ void vco_release(int m,int note,int lower){
 #include "superpartner.inc"
 void vco_play(int yes){
     partner_time=0;partner_pos=partner_pos2=0;partner_last_style=0;extra_env=0;partner_waiting=1;bass_env=chord_env=0;
-    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=brav_tick=0;for(int i=0;i<3;i++)brav_left[i]=brav_amp[i]=0;phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
+    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=0;for(int i=0;i<3;i++)brav[i]=(BravLine){0};phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
     seq_gate=arp_gate=0;gate_left=0;acc_gate=chord_gate=0;
 }
 int vco_running(void){return running;}
@@ -227,55 +256,72 @@ static void clock_sh(float interval){
     gate_left=interval*(0.08f+0.91f*UNIT(SH,26));
     if(VAL(SH,24)&&studio.count&&studio.melody[seq_cursor]==129)gate_left=interval+2;
 }
-// The 15 rhythm selections have distinct provisional contour/gate maps. ON lanes
-// select the first three chord degrees. DUET alternates the two outer notes.
-static void bravissimo_step(int style,float interval){
-    static const uint16_t attacks[]={0,0x5555,0x6d6d,0x5555,0x5151,0x4949,0x6b6b,0x5555,0x5959,0x5555,0x5555,0x1111,0x5555,0x4545,0x0555,0x0111};
-    static const uint8_t contour[15][8]={
-        {0,1,2,3,2,1,0,1},{0,2,1,3,0,2,3,1},{3,2,1,0,3,2,1,0},
-        {0,1,0,2,0,3,2,1},{0,1,2,1,3,2,1,0},{0,3,1,2,3,1,0,2},
-        {0,1,2,3,0,1,2,3},{0,1,3,2,1,2,0,1},{3,1,2,0,2,1,0,1},
-        {0,1,2,3,0,1,2,3},{0,1,2,1,0,2,3,1},{0,2,0,1,0,3,0,2},
-        {3,2,1,0,0,1,0,2},{0,2,1,0,3,2,1,0},{0,1,2,0,2,3,1,0}
-    };
-    if(!style||!lower_keys.n)return;
-    int step=tick_id%(style>=14?12:16);
-    int arp_attack=attacks[style]&(1u<<step);
-    int duet_attack=(tick_id%2)==0;
-    if(!arp_attack&&!duet_attack)return;
-    int notes[24],n=lower_keys.n;
-    for(int i=0;i<n;i++){int j=i;while(j&&notes[j-1]>lower_keys.key[i]){notes[j]=notes[j-1];j--;}notes[j]=lower_keys.key[i];}
-    int enabled[3],voices=0;
-    for(int l=0;l<3;l++)if(VAL(ORGAN,24+4*l)&&!VAL(ORGAN,25+4*l))enabled[voices++]=l;
-    int together=VAL(ORGAN,38),cycle=together||!voices?brav_tick:brav_tick/voices;
-    int octave=contour[style-1][cycle&7];
-    for(int l=0;l<3;l++){
-        int pos=24+4*l;
-        if(!VAL(ORGAN,pos)){brav_amp[l]=0;continue;}
-        if(VAL(ORGAN,pos+1)){if(!duet_attack)continue;}
-        else {
-            if(!arp_attack)continue;
-            if(!together&&l!=enabled[brav_tick%voices]){brav_amp[l]=0;continue;}
-        }
-        int pitch=VAL(ORGAN,pos+1)?notes[((tick_id/2)&1)?n-1:0]:notes[l%n]+12*octave;
-        if(VAL(ORGAN,pos+2))pitch-=12;
-        brav_inc[l]=hz[clamp(pitch,0,124)]/RATE;brav_phase[l]=0;brav_amp[l]=1;
-        brav_left[l]=interval*(0.55f+0.95f*UNIT(ORGAN,27));
-    }
-    if(arp_attack)brav_tick++;
+// 0.7 Bravissimo: three lines that play AT THE SAME TIME, each in its own register (III low, II middle, I high),
+// each with its own rhythm on the SuperPartner's grid (so it follows the master tempo and START KEY):
+//   III the bass beats of the rhythm, root and fifth;  II the rhythm's chord/Extra Men accents, a turn inside
+//   the chord;  I a running arpeggio up and down the chord over two octaves (16ths on the Latin and Shake
+//   rhythms, 8ths or triplet 8ths on the others). Together the lines cover four octaves.
+// DUET: the line plays two voices, its note and the next chord tone above (the recordings: fourths/fifths);
+// LOW: an octave down. LANE TIMING "together": every line on line I's rhythm.
+// The voice: divider square at 8' plus 4' (the strong second harmonic measured on the tapes), softened,
+// held until the line's next note; DECAY from short and plucked to held (the recordings: held).
+// Figures are a reconstruction (no published SuperPartner pattern data).
+static void brav_notes(int *notes,int *n){
+    *n=lower_keys.n>8?8:lower_keys.n;
+    for(int i=0;i<*n;i++){int j=i;while(j&&notes[j-1]>lower_keys.key[i]){notes[j]=notes[j-1];j--;}notes[j]=lower_keys.key[i];}
 }
+static uint32_t brav_mask(int style,int line){
+    const PartnerStyle *p=&partner_styles[style];
+    uint32_t all=(p->steps>=32?0xffffffffu:(1u<<p->steps)-1u),beats=0;
+    for(int i=0;i<(int)p->steps;i+=p->subdivisions)beats|=1u<<i;
+    int fast=style<=7;   // Bossa Nova .. Shake: running 16ths on line I
+    uint32_t run=fast&&p->subdivisions==4?all:(p->subdivisions==6?0x555555u:0x5555u)&all;
+    if(VAL(ORGAN,38)||line==0)return run;
+    if(line==1)return (p->chord|p->extra)?(p->chord|p->extra):beats;
+    return beats|p->bass;
+}
+static void brav_line_step(int style,int pos,int l,int *notes,int n,float step_len){
+    if(!VAL(ORGAN,24+4*l)||!(brav_mask(style,l)&(1u<<pos)))return;
+    BravLine *b=&brav[l];
+    int t;          // chord-tone index, may run past the chord into higher octaves
+    if(l==0){int span=2*n,cyc=span>1?2*span-2:1,k=(int)(b->idx++%(unsigned)cyc);t=k<span?k:cyc-k;}
+    else if(l==1){static const int turn[4]={0,2,1,2};t=turn[b->idx++&3]%(n>0?n:1);}
+    else {t=(b->idx++&1)?(n>2?2:n-1):0;}
+    int reg=l==0?12:l==1?0:-12;
+    if(VAL(ORGAN,26+4*l))reg-=12;
+    int note=notes[t%n]+12*(t/n)+reg;
+    int duet=VAL(ORGAN,25+4*l),t2=t+1,note2=notes[t2%n]+12*(t2/n)+reg;
+    b->voices=duet?2:1;
+    b->inc[0]=hz[clamp(note,0,124)]/RATE;b->inc[1]=hz[clamp(note2,0,124)]/RATE;
+    b->amp=1;b->hold=step_len*(0.9f+3.5f*UNIT(ORGAN,27));brav_led[l]=1;
+}
+static void brav_step(int style,int pos,float step_len){
+    int notes[8],n;brav_notes(notes,&n);
+    if(!n||!style)return;
+    for(int l=0;l<3;l++)brav_line_step(style,pos,l,notes,n,step_len);
+}
+static float brav_square(float p,float inc){return (p<0.5f?1.f:-1.f)+blep(p,inc)-blep(wrap(p+0.5f),inc);}
 static float bravissimo_audio(void){
     float sample=0;
+    int live=running&&lower_keys.n&&VAL(ORGAN,20);
+    // DECAY 0: plucked (about 60 ms); 100: held at full until the line moves on
+    float u=UNIT(ORGAN,27),held=1.f-1.f/(RATE*(0.06f+6.f*u*u*u)),released=0.9985f;
     for(int l=0;l<3;l++){
-        if(brav_amp[l]<0.00005f)continue;
-        if(!running||!lower_keys.n||!VAL(ORGAN,20))brav_left[l]=0;
-        float decay=brav_left[l]>0?0.99958f+0.00037f*UNIT(ORGAN,27):0.982f;
-        if(brav_left[l]>0)brav_left[l]--;
-        brav_phase[l]=wrap(brav_phase[l]+brav_inc[l]);
-        float wave=sinus(brav_phase[l])+0.19f*sinus(2*brav_phase[l])+0.08f*sinus(3*brav_phase[l]);
-        sample+=wave*brav_amp[l];brav_amp[l]*=decay;
+        BravLine *b=&brav[l];
+        brav_led[l]*=0.9995f;
+        if(b->amp<0.00005f)continue;
+        if(!live)b->hold=0;
+        b->amp*=b->hold>0?held:released;
+        if(b->hold>0)b->hold--;
+        float v=0;
+        for(int k=0;k<b->voices;k++){
+            float p=b->phase[k]=wrap(b->phase[k]+b->inc[k]),p2=wrap(2*p);
+            v+=brav_square(p,b->inc[k])+0.5f*brav_square(p2,2*b->inc[k]);   // 8' + 4'
+        }
+        b->lp+=0.42f*(v-b->lp);        // the divider's square, softened (about 3 kHz)
+        sample+=b->lp*b->amp*(b->voices==2?0.7f:1.f);
     }
-    return sample*0.38f*UNIT(ORGAN,31);
+    return sample*0.16f*UNIT(ORGAN,31);
 }
 static void beat(void){
     ar_beat();
@@ -292,8 +338,6 @@ static void beat(void){
     if(VAL(DR,0))for(int l=0;l<6;l++)if(mask&(1<<l))vco_hit(0,l,0.85f);
     if(VAL(SR,0))for(int l=0;l<4;l++)if(sr&(1<<l))vco_hit(1,l,0.9f);
     if(!VAL(SH,25)||(VAL(SH,25)==1&&VAL(DR,0)&&(mask&64)))clock_sh(interval);
-    int style=VAL(ORGAN,20);
-    if(partner_ready())bravissimo_step(style,interval);
     ddm_beat();
     phase_step[0]=(i+1)%dlen;if(!phase_step[0])measure_dr++;phase_step[1]=(j+1)%(VAL(SR,1)>=6?12:16);
     if(!phase_step[1])measure_sr++;
@@ -415,6 +459,9 @@ static void control_tick(int k){
     if(k==2&&VAL(MAKER,24)==3)glide_value=clamp(glide_value+(int)(pressure*85),0,100);
     if(!glide_value)v->pitch=pitch;else v->pitch+=(pitch-v->pitch)*smooth_time(glide_value,0.65f);
     float rate=k==2?5.2f:k==1?0.1f*fm_exp2f(UNIT(SH,16)*8.228819f):0.08f*fm_exp2f(UNIT(MS,16)*8);
+    // 0.7: MG / LFO on the master tempo (one cycle per division)
+    if(k==0&&VAL(MS,MS_MGSYNC))rate=tempo_hz(VAL(MS,MS_MGSYNC));
+    if(k==1&&VAL(SH,SH_LFOSYNC))rate=tempo_hz(VAL(SH,SH_LFOSYNC));
     v->lfo+=rate*(16.0f/RATE);
     if(v->lfo>=1){v->lfo-=1;v->random=noise();}
     float lfo=1-4*fm_fabsf(v->lfo-0.5f);
@@ -604,9 +651,18 @@ static float spring_out(float x){
 }
 // The modified unit has no measured maximum yet. This calibration scales the
 // extra travel beyond 330 ms without changing the documented normal maximum.
-int vco_delay_limit(void){return 550+VAL(DOD,5)/2;}
+// 0.7: the modification reaches 640 ms (Mario). MAX TIME 0..100 = 550..640 ms.
+int vco_delay_limit(void){return 550+(VAL(DOD,5)*9)/10;}
+// Tempo sync (master tempo): Off, 1/16, 1/8T, 1/8, 1/8., 1/4T, 1/4, 1/4., 1/2; halved while longer than the
+// circuit allows (the stock circuit 330 ms, the modification its MAX TIME).
 int vco_delay_ms(void){
     int knob=VAL(DOD,0);
+    if(VAL(DOD,DOD_SYNC)){
+        float ms=60000.f/(float)(bpm_base+VAL(DR,7))*sync_beats[VAL(DOD,DOD_SYNC)];
+        int top=VAL(DOD,4)?vco_delay_limit():330;
+        while(ms>top)ms*=0.5f;
+        return ms<20?20:(int)ms;
+    }
     if(!VAL(DOD,4))return 20+(310*knob)/100;
     if(knob<=60)return 20+(310*knob)/60;
     return 330+(vco_delay_limit()-330)*(knob-60)/40;
@@ -628,12 +684,13 @@ static void cassette(float *left,float *right,const TapeSettings *cfg){
     tape_write=(tape_write+1)&255;*left=audio[0];*right=audio[1];
 }
 void vco_render(int32_t *lr,unsigned n,unsigned master){
+    sends_update();
     registration_update();
     static unsigned divider;
     BbdControls delay=bbd_controls();
     float atk=1/(1+RATE*(0.0068f+1.15f*UNIT(MAKER,5)*UNIT(MAKER,5)*UNIT(MAKER,5)));
     float rel=1/(1+RATE*(0.008f+1.8f*UNIT(MAKER,6)*UNIT(MAKER,6)));
-    float sh_period=RATE/(0.1f*fm_exp2f(UNIT(SH,16)*8.228819f));
+    float sh_period=RATE/(VAL(SH,SH_LFOSYNC)?tempo_hz(VAL(SH,SH_LFOSYNC)):0.1f*fm_exp2f(UNIT(SH,16)*8.228819f));
     TapeSettings tape={0.88f-0.73f*UNIT(DR,13),1+4*UNIT(DR,15),0.018f*UNIT(DR,14),41*UNIT(DR,16),5*UNIT(DR,17)};
     for(unsigned i=0;i<n;i+=2){
         if(running){if(step_left<=0)beat();step_left--;partner_clock(VAL(ORGAN,20));
@@ -651,18 +708,43 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
         float arp=bravissimo_audio();
         float ext=esp_process(VAL(MS,40)?org+acc+rhythm+arp:arp);
         float partner_gain=VAL(ORGAN,43)?1.f:UNIT(ORGAN,37);
-        org=org*UNIT(ORGAN,37)+(acc+rhythm)*partner_gain+arp*UNIT(ORGAN,35);
         float sr0=sr88_audio()*UNIT(SR,3),sr1=sr88_audio()*UNIT(SR,3);
-        float srmean=0.5f*(sr0+sr1);
         float poly_r,poly_l=poly800_audio(&poly_r);
-        float percussion=dr110_audio()*UNIT(DR,3)+srmean+ddm_audio()*0.8f+0.5f*(poly_l+poly_r);
-        float input=(org+mono_out(0,random,ext)+mono_out(1,random,0)+maker_out(vib,divider,atk,rel)+mono_out(2,random,0)+percussion)*0.30f;
-        float main_r;pedal_pair(input,&input,&main_r,divider);
-        float p8_side=0.30f*0.5f*(poly_l-poly_r);input+=p8_side;main_r-=p8_side;   // the Poly-800's chorus is stereo
-        float echo_return=bbd_process(input,&delay);
-        float spring=spring_out(input*UNIT(SPRING,0)+.30f*rhythm*partner_gain*UNIT(ORGAN,42));
-        float left=sat(input*(1-UNIT(DOD,2))+(echo_return+0.65f*hiss_out[0])*UNIT(DOD,2)+spring);
-        float right=sat(main_r*(1-UNIT(DOD,3))+(echo_return+0.65f*hiss_out[1])*UNIT(DOD,3)+spring);
+        // 0.7: each source on its own sends (pedals, DOD, spring) and pan; with every send at 100 and the pan in
+        // the middle the mix is the 0.6 one exactly.
+        float v[SOURCES]={mono_out(0,random,ext),mono_out(1,random,0),dr110_audio()*UNIT(DR,3),0.5f*(sr0+sr1),
+            org*UNIT(ORGAN,37),(acc+rhythm)*partner_gain,arp*UNIT(ORGAN,35),
+            maker_out(vib,divider,atk,rel)+mono_out(2,random,0),ddm_audio()*0.8f,0.5f*(poly_l+poly_r)};
+        float P=0,PD=0,dL=0,dR=0,D=0,DL=0,DR_=0,S=0,w=0,wd=0,ws=0;
+        for(int s=0;s<SOURCES;s++){
+            const SendGain *g=&send_gain[s];float x=v[s]*0.30f;
+            P+=x*g->ped;PD+=x*g->ped*g->dod;dL+=x*g->l;dR+=x*g->r;D+=x*g->dod;DL+=x*g->dod*g->l;DR_+=x*g->dod*g->r;S+=x*g->spr;
+            float a=fm_fabsf(x);send_env[s]+=(a-send_env[s])*0.002f;
+            float ww=g->ped*send_env[s];w+=ww;wd+=ww*g->dod;ws+=ww*g->spr;
+        }
+        // the pedals' own sound (wet minus dry) belongs to the sources that go through them: its DOD and spring
+        // shares follow those sources, weighted by how loud each is
+        float Dp=w>1e-7f?wd/w:1,Sp=w>1e-7f?ws/w:1;
+        pedals_tick(divider);
+        float pl=P,pr=P;
+        if(!VAL(PT9,FX_POSITION))pl=pr=pt9_process(P);
+        if(!VAL(CS9,FX_POSITION))cs9_process(pl,&pl,&pr);
+        float WL=pl-P,WR=pr-P;
+        float p8_side=0.30f*0.5f*(poly_l-poly_r)*send_gain[S_P800].l;   // the Poly-800's chorus is stereo
+        float echo_return=bbd_process(D+WL*Dp,&delay);
+        float spring=spring_out((S+WL*Sp)*UNIT(SPRING,0)+.30f*rhythm*partner_gain*UNIT(ORGAN,42));
+        float mixl=UNIT(DOD,2),mixr=UNIT(DOD,3);
+        float left=dL+WL-mixl*(DL+WL*Dp)+(echo_return+0.65f*hiss_out[0])*mixl+spring+p8_side;
+        float right=dR+WR-mixr*(DR_+WR*Dp)+(echo_return+0.65f*hiss_out[1])*mixr+spring-p8_side;
+        // POST pedals: at the end, on what went through the pedals plus the echoes and the spring
+        if(VAL(PT9,FX_POSITION)||VAL(CS9,FX_POSITION)){
+            float mix=0.5f*(mixl+mixr),in=P-mix*PD+mix*echo_return+spring,y=in,yl,yr;
+            if(VAL(PT9,FX_POSITION))y=pt9_process(y);
+            yl=yr=y;
+            if(VAL(CS9,FX_POSITION))cs9_process(y,&yl,&yr);
+            left+=yl-in;right+=yr-in;
+        }
+        left=sat(left);right=sat(right);
         if(VAL(DR,12))cassette(&left,&right,&tape);
         master_gain+=(master*(1.0f/4096)-master_gain)*0.012f;
         lr[i*2]=(int32_t)((left+previous_l)*0.5f*master_gain*8310000);lr[i*2+1]=(int32_t)((right+previous_r)*0.5f*master_gain*8310000);
@@ -672,7 +754,8 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
             // and spring receive the downsampled signal as analogue bandwidth limits.
             float high=(sr0-sr1)*0.15f*master_gain*8310000;
             if(VAL(DR,12))high*=tape.pole*0.45f;
-            int32_t hl=(int32_t)(high*(1-UNIT(DOD,2))),hr=(int32_t)(high*(1-UNIT(DOD,3)));
+            float sd=send_gain[S_SR].dod;
+            int32_t hl=(int32_t)(high*(1-UNIT(DOD,2)*sd)*send_gain[S_SR].l),hr=(int32_t)(high*(1-UNIT(DOD,3)*sd)*send_gain[S_SR].r);
             lr[i*2]=clamp(lr[i*2]+hl,-8388607,8388607);lr[i*2+1]=clamp(lr[i*2+1]+hr,-8388607,8388607);
             lr[i*2+2]=clamp(lr[i*2+2]-hl,-8388607,8388607);lr[i*2+3]=clamp(lr[i*2+3]-hr,-8388607,8388607);
         }

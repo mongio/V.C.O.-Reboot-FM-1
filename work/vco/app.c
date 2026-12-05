@@ -4,7 +4,7 @@ static uint32_t last_keys,last_buttons,next_refresh;
 static uint8_t page_no, pattern_edit, lane, cursor, sr_edit_b, key_part[NKEYS], key_note[NKEYS], key_manual[NKEYS];
 static uint8_t last_pressure[NKEYS];
 static uint8_t keyboard_part, melody_edit, dirty, ddm_dirty, redraw=1;
-static const uint8_t partner_pages[]={5,11,12,6,7,8,10};
+static const uint8_t partner_pages[]={5,11,12,6,7,8,10,14};
 enum { PARTNER_PAGES=sizeof(partner_pages) };
 static int factory_cursor=-1;
 static uint8_t partner_view,partner_page;
@@ -49,7 +49,7 @@ static int midi_lane(int m,int n){
     case 49:case 51:return m==DR?4:3;case 39:return m==DR?5:-1;default:return -1;}
 }
 static int ddm_midi(int n){
-    static const uint8_t gm[18]={36,38,45,48,37,39,42,46,49,64,63,65,68,67,56,76,69,54};
+    static const uint8_t gm[18]={36,38,37,48,45,42,46,49,39,63,64,65,76,56,67,68,69,54};
     for(int i=0;i<18;i++)if(gm[i]==n)return i;
     return n==35?0:n==40?1:n==44?6:n==51?8:-1;
 }
@@ -108,17 +108,19 @@ static int pattern_id(void){
 }
 static int grid_length(void){return studio.machine==DR?studio.dr_length[studio.val[DR][1]*8+studio.val[DR][2]]:studio.machine==DDM?studio.val[DDM][12]+1:studio.val[SR][1]>=6?12:16;}
 static int lane_count(void){return studio.machine==DR?7:studio.machine==DDM?10:4;}
-static const char *lane_label(void){return studio.machine==DDM?ddm_voice_name[lane==9?18:9*sr_edit_b+lane]:lane_name[studio.machine-DR][lane];}
+// DDM lanes as on the machines: ACCENT first, then the nine pads
+static int ddm_bit(void){return lane==0?9:lane-1;}
+static const char *lane_label(void){return studio.machine==DDM?ddm_voice_name[lane==0?18:9*sr_edit_b+lane-1]:lane_name[studio.machine-DR][lane];}
 static int step_on(int step){
-    if(studio.machine==DDM)return ddm.pattern[sr_edit_b][pattern_id()][step]&(1u<<lane);
+    if(studio.machine==DDM)return ddm.pattern[sr_edit_b][pattern_id()][step]&(1u<<ddm_bit());
     return studio.kit[studio.machine-DR][pattern_id()][step]&(1<<lane);
 }
 static void set_step(int step,int mode){
     int bit=1<<lane;
     if(studio.machine==DDM){
-        uint16_t *mask=&ddm.pattern[sr_edit_b][pattern_id()][step];
+        uint16_t *mask=&ddm.pattern[sr_edit_b][pattern_id()][step];bit=1<<ddm_bit();
         if(mode==2)*mask^=bit;else if(mode)*mask|=bit;else *mask&=~bit;
-        if((*mask&bit)&&lane<9&&!vco_running())post(9,DDM,9*sr_edit_b+lane,0);
+        if((*mask&bit)&&lane>0&&!vco_running())post(9,DDM,9*sr_edit_b+lane-1,0);
         ddm_dirty=dirty=redraw=1;return;
     }
     uint8_t *mask=&studio.kit[studio.machine-DR][pattern_id()][step];
@@ -189,7 +191,7 @@ static void input_poll(void){
         if(down&(1u<<B_OCTUP))studio.octave=clamp(studio.octave+1,-3,3);
         goto keys_input;
     }
-    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.6");}
+    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.7");}
     if(down&(1u<<B_FX)){select_part(m>=DOD&&m<PT9?m+1:DOD);m=studio.machine;}
     if(down&(1u<<B_GLO)){
         if(m==DR&&page_no==4&&!live_page)select_part(keyboard_part);   // the last cassette page: back
@@ -347,6 +349,16 @@ static const char *knob_value(int m,int idx,int v,char *buf){
     if(m==ORGAN&&idx==18)return key_names[v];
     if(m==ORGAN&&(idx==20||idx==SP_RHYTHM2))return styles[v];
     if(m==ORGAN&&idx==SP_START)return v?"Key":"Continuous";
+    if(m==ORGAN&&idx==SP_STYLE)return v?"Accordion":"Full";
+    // 0.7: tempo divisions, pedal position, pans, Poly-800 octave and trigger
+    {static const char *const div[9]={"Off","1/16","1/8T","1/8","1/8.","1/4T","1/4","1/4.","1/2"};
+     if((m==DOD&&idx==DOD_SYNC)||(m==MS&&idx==MS_MGSYNC)||(m==SH&&idx==SH_LFOSYNC)||((m==CS9||m==PT9)&&idx==FX_SYNC)||(m==P800&&idx==45))return div[v];}
+    if((m==CS9||m==PT9)&&idx==FX_POSITION)return v?"Post":"Pre";
+    if(m==P800&&(idx==42||idx==43)){static const char *const o[3]={"Low","Mid","High"};return o[v];}
+    if(m==P800&&idx==44)return v?"Multi":"Single";
+    {static const uint8_t panidx[8][2]={{MS,71},{SH,43},{DR,23},{SR,11},{ORGAN,55},{MAKER,31},{DDM,19},{P800,51}};
+     for(int i=0;i<8;i++)if((m==panidx[i][0]&&idx==panidx[i][1])||(m==ORGAN&&idx==59)){
+        if(v==50)return "C";buf[0]=v<50?'L':'R';number(v<50?(50-v)*2:(v-50)*2,buf+1);return buf;}}
     if(m==ORGAN&&idx==SP_BASS){static const char *const b[]={"Off","Bass","Bass guitar","Both"};return b[v];}
     if(m==MAKER&&idx==24){static const char *const dest[]={"Off","Mono VCF","Mono vibrato","Mono glide","Poly VCF"};return dest[v];}
     if(m==MAKER&&idx==8)return poly_names[v];
@@ -369,7 +381,7 @@ static void screen(void){
     if(!pattern_edit&&!melody_edit){instrument_screen(studio.machine);return;}
     int m=studio.machine;char buf[16];uint16_t amber=RGB(240,166,76),mint=RGB(126,226,187);
     cv_begin(240,54,C_BLACK);
-    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.6",amber);
+    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.7",amber);
     cv_text(183,3,&FONT_XS,vco_running()?"PLAY":"STOP",mint);
     cv_text(6,21,&FONT_M,m==DR&&page_no>=3?"Master recorder":titles[m],C_WHITE);cv_blit(0,0);
     cv_begin(240,138,C_BLACK);
@@ -417,6 +429,10 @@ void app_frame(void){
 int app_expect(const char *w,int *got){
     if(!strcmp(w,"factory"))*got=factory_cursor;
     else if(!strcmp(w,"dodtime"))*got=studio.val[DOD][0];
+    else if(!strcmp(w,"msdod"))*got=studio.val[MS][69];
+    else if(!strcmp(w,"msmgsync"))*got=studio.val[MS][MS_MGSYNC];
+    else if(!strcmp(w,"arpdod"))*got=studio.val[ORGAN][57];
+    else if(!strcmp(w,"ddmbits"))*got=ddm.pattern[0][0][0];
     else if(!strcmp(w,"shcut"))*got=studio.val[SH][8];
     else if(!strcmp(w,"keylight"))*got=key_light;
     else if(!strcmp(w,"saveview"))*got=save_view;

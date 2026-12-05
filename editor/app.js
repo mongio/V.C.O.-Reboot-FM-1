@@ -14,7 +14,9 @@ const names=data.models.map(m=>m[1]);
 const drumNames=[['Kick','Snare','Closed hat','Open hat','Cymbal','Clap','Accent'],['Kick','Snare','Hi-hat','Cymbal']];
 // 0.6: machine order MS SH DR SR ORGAN MAKER DDM P800 | DOD SPRING CS9 PT9; Bravissimo presets: bank 12
 const DDM=6,P800=7,DOD=8,SPRING=9,BRAV=12;
-const ddmNames=[['Bass drum','Snare','Low tom','High tom','Rim shot','Hand clap','Closed hat','Open hat','Cymbal','Accent'],['Low conga','High conga','Timbale','Low agogo','High agogo','Cowbell','Woodblock','Cabasa','Tambourine','Accent']];
+// 0.7: the machines' pad order; bit 9 is ACCENT, shown first as on the machines
+const ddmNames=[['Bass drum','Snare','Rim shot','High tom','Low tom','Closed hat','Open hat','Cymbal','Hand clap','Accent'],['High conga','Low conga','Timbale','Woodblock','Cowbell','High agogo','Low agogo','Cabasa','Tambourine','Accent']];
+const ddmLanes=[9,0,1,2,3,4,5,6,7,8];
 let ddmEdit=0;
 const isKit=s=>s===2||s===3||s===DDM;
 const trackNames=['MS-20','SH-101','DR-110','SR-88','110R superiore','Soundmaker','110R inferiore'];
@@ -121,7 +123,7 @@ function choose(i,partner=false){
  $('photo').src=partner?data.bravissimo:data.images[i];$('photo').alt=partner?'Farfisa SuperPartner Bravissimo':brand+' '+name;
  const [credit,url]=partner?['Foto dell’inserzione Reverb segnalata da MatrixSynth','https://www.matrixsynth.com/2025/04/farfisa-superpartner-bravissimo.html']:data.credits[i];$('credit').replaceChildren();if(url){const a=node('a',credit);a.href=url;a.target='_blank';a.rel='noopener';$('credit').append(a)}else label($('credit'),credit);
  const patches=data.presets[presetBank()];$('presetRow').style.display=patches.length?'':'none';$('factory').replaceChildren();patches.forEach((name,n)=>option($('factory'),n,name));
- $('page').replaceChildren();(partner?[5,11,12,6,7,8,10]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
+ $('page').replaceChildren();(partner?[5,11,12,6,7,8,10,14]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
  panel();showRoute();drawKeys();drawKit();drawSteps();
 }
 function showValue(i,v,k){
@@ -236,7 +238,7 @@ function drawDdm(open){
  const sel=node('select');sel.setAttribute('aria-label','Macchina da modificare');option(sel,0,'DDM-110');option(sel,1,'DDM-220');sel.value=k;sel.onchange=()=>{ddmEdit=+sel.value;drawKit()};row.append(sel);
  row.append(node('span','Pattern '+(id+1)+' / '+n+' passi'));det.append(row);
  const scroller=node('div'),grid=node('div');scroller.className='gridscroll';grid.className='grid';grid.style.gridTemplateColumns='86px repeat('+n+', minmax(18px,1fr))';
- ddmNames[k].forEach((name,l)=>{grid.append(node('label',name));for(let s=0;s<n;s++){
+ ddmLanes.forEach(l=>{const name=ddmNames[k][l];grid.append(node('label',name));for(let s=0;s<n;s++){
   const b=node('button',s+1);b.dataset.step=s;b.setAttribute('aria-label',name+', passo '+(s+1));
   const refresh=()=>{const on=!!(x.ddm_step(k,id,s)&(1<<l));b.setAttribute('aria-pressed',on);b.classList.toggle('on',on)};
   refresh();action(b,()=>{x.ddm_toggle(k,id,s,l);dirty=true;refresh();if(!running()&&l<9&&(x.ddm_step(k,id,s)&(1<<l))&&ensureAudio())x.ddm_pad(9*k+l,110)});grid.append(b)
@@ -281,12 +283,12 @@ function download(blob,name){
 }
 action($('save'),()=>{
  if(armed&&running()){say('Ferma la registrazione prima di salvare la scena.');return}
- x.set_machine(m);const b=new Uint8Array(x.memory.buffer,x.scene_out(),x.scene_size());download(new Blob([b]),'VCO_Reboot_06_scena.bin');dirty=false;say('Scena esportata.');
+ x.set_machine(m);const b=new Uint8Array(x.memory.buffer,x.scene_out(),x.scene_size());download(new Blob([b]),'VCO_Reboot_07_scena.bin');dirty=false;say('Scena esportata.');
 });
 $('load').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
-  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.6.');
+  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.7.');
   const raw=new Uint8Array(await file.arrayBuffer());new Uint8Array(x.memory.buffer,x.scene_in(),raw.length).set(raw);
   if(!x.apply_scene_len(raw.length))throw Error('La scena contiene dati non validi.');
   held.clear();arm(false);dirty=false;step=0;choose(x.get_machine());songUI();playUI();say('Scena aperta: '+file.name);
@@ -301,7 +303,7 @@ function connectPort(){
   const cmd=status>>4,id='midi'+(status&15)+'-'+n,s=part();
   if(cmd===8||(cmd===9&&!v)){noteOff(id);return}
   if(cmd===9&&v){
-   if(s===DDM){const gm=[36,38,45,48,37,39,42,46,49,64,63,65,68,67,56,76,69,54],i=gm.indexOf(n);if(i>=0&&ensureAudio())start(id,s,i,0,v)}
+   if(s===DDM){const gm=[36,38,37,48,45,42,46,49,39,63,64,65,76,56,67,68,69,54],i=gm.indexOf(n);if(i>=0&&ensureAudio())start(id,s,i,0,v)}
    else if(s===2||s===3){const map={35:0,36:0,38:1,40:1,42:2,44:2,46:3,49:s===2?4:3,51:s===2?4:3,39:s===2?5:undefined};if(map[n]!==undefined&&ensureAudio())start(id,s,map[n],0,v)}
    else noteOn(id,n,v)
   }

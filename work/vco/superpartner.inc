@@ -28,6 +28,7 @@ static const PartnerStyle partner_styles[]={
     {18,6,TROMBONE|TRUMPETS,0x1,0x1040,0x11441,0x0,0x1041,0x1000,0x10410,0x10400}, // jazz waltz
     {12,4,TRUMPETS,0x1,0x110,0x111,0x0,0x1,0x0,0x110,0x110}, // waltz
 };
+static void brav_step(int style,int pos,float step_len);
 static float partner_time,extra_env,step_len=RATE/8.f;
 static unsigned partner_pos,partner_pos2,partner_waiting;
 static int partner_last_style;
@@ -35,7 +36,7 @@ static float extra_phase[5];
 // The accompaniment's voices (0.6): BASS (the pedal tone: round, sustained) and BASS GUITAR (plucked,
 // a sawtooth through a closing filter), CHORDS held for most of the step (organ staccato) or, with
 // ADD PERCUSSION, struck and decaying; BALANCE sets bass against chords.
-static float bass_env,bass_pluck,bass_lp,bass_saw,chord_hold,chord_env,chord_click;
+static float bass_env,bass_pluck,bass_lp,bass_saw,chord_hold,chord_env,chord_click,chord_age,accordion_lfo;
 static int partner_root(void){
     int root=lower_keys.key[0];
     for(int i=1;i<lower_keys.n;i++)if(lower_keys.key[i]<root)root=lower_keys.key[i];
@@ -64,8 +65,9 @@ static void partner_step(int style){
             acc_inc=hz[clamp(root-12+((bit&p->fifth)?7:0)-(root>=60?12:0),0,127)]/RATE;
             acc_gate=1;bass_env=1;bass_pluck=1;
         }
-        if(bit&p->chord){chord_gate=1;chord_env=1;chord_click=1;chord_hold=step_len*(VAL(ORGAN,SP_PERC)?0.4f:1.6f);}
+        if(bit&p->chord){chord_gate=1;chord_env=1;chord_click=1;chord_age=0;chord_hold=step_len*(VAL(ORGAN,SP_PERC)?0.4f:1.6f);}
         if(bit&p->extra)extra_env=1;
+        brav_step(style,(int)partner_pos,step_len);
     }
     if(++partner_pos>=p->steps)partner_pos=0;
 }
@@ -100,11 +102,18 @@ static float partner_accompaniment(void){
     out*=UNIT(ORGAN,22)*bass_gain;
     bass_env*=type&2?0.99975f:0.99962f;bass_pluck*=0.9965f;
     if(VAL(ORGAN,23)){
-        float c=0;
+        float c=0;int acc_mode=VAL(ORGAN,SP_STYLE);
+        // ACCORDION (0.7, the 21/10/1981 recording): the left hand's chord tones enter one after another from the
+        // lowest, about 0.09 s apart, on a reed voice with a slow bellows tremolo
+        if(acc_mode){chord_age++;accordion_lfo=wrap(accordion_lfo+5.6f/RATE);}
         for(int h=0;h<lower_keys.n&&h<5;h++){
             acc_chord_phase[h]=wrap(acc_chord_phase[h]+hz[lower_keys.key[h]]/RATE);
             float ph=acc_chord_phase[h];
-            c+=sinus(ph)+0.35f*sinus(2*ph)+0.18f*sinus(4*ph);   // the lower manual's flutes 8' 4' 2'
+            if(acc_mode){
+                int rank=0;for(int j=0;j<lower_keys.n&&j<5;j++)rank+=lower_keys.key[j]<lower_keys.key[h];
+                if(chord_age<(float)(rank+1)*0.09f*RATE)continue;
+                c+=(sinus(ph)+0.5f*sinus(2*ph)+0.33f*sinus(3*ph)+0.22f*sinus(4*ph)+0.12f*sinus(5*ph))*(0.85f+0.15f*sinus(accordion_lfo));
+            }else c+=sinus(ph)+0.35f*sinus(2*ph)+0.18f*sinus(4*ph);   // the lower manual's flutes 8' 4' 2'
         }
         if(chord_hold>0)chord_hold--;else chord_env*=VAL(ORGAN,SP_PERC)?0.9992f:0.993f;
         if(VAL(ORGAN,SP_PERC))chord_env*=0.99985f;

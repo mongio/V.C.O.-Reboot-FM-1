@@ -13,11 +13,19 @@
 #define DDM_HAVE_SAMPLES 0
 #endif
 enum { DDM_VOICES=18, DDM_ACCENT=9 };
-// 110: bass drum, snare, low tom, high tom, rim, clap, closed hat, open hat, cymbal
-// 220: low conga, high conga, timbale, low agogo, high agogo, cowbell, woodblock, cabasa, tambourine
-const char *const ddm_voice_name[DDM_VOICES+1]={"Bass drum","Snare","Low tom","High tom","Rim shot","Hand clap",
-    "Closed hat","Open hat","Cymbal","Low conga","High conga","Timbale","Low agogo","High agogo","Cowbell",
-    "Woodblock","Cabasa","Tambourine","Accent"};
+// 0.7: the voices in the machines' own pad order (after ACCENT, which is a step flag here)
+// 110: bass, snare, rim, hi tom, lo tom, closed HH, open HH, cymbal, claps
+// 220: hi conga, lo conga, timbale, wood block, cowbell, hi agogo, lo agogo, cabasa, tambourine
+const char *const ddm_voice_name[DDM_VOICES+1]={"Bass drum","Snare","Rim shot","High tom","Low tom",
+    "Closed hat","Open hat","Cymbal","Hand clap","High conga","Low conga","Timbale","Woodblock","Cowbell",
+    "High agogo","Low agogo","Cabasa","Tambourine","Accent"};
+// the 0.6 order of each voice, to convert patterns saved by 0.6
+static const uint8_t ddm_from06[18]={0,1,4,3,2,8,5,6,7, 9+1,9+0,9+2,9+6,9+5,9+4,9+3,9+7,9+8};
+uint16_t ddm_remap06(uint16_t m,int k){
+    uint16_t r=m&(1u<<9);
+    for(int v=0;v<9;v++)if(m&(1u<<v))r|=(uint16_t)(1u<<(ddm_from06[9*k+v]-9*k));
+    return r;
+}
 DdmBank ddm;
 const int ddm_has_samples=DDM_HAVE_SAMPLES;
 typedef struct {uint32_t pos;float gain,env,phase,pitch,noise_lp,noise_hp;int on;} DdmPlayer;
@@ -27,13 +35,14 @@ static unsigned ddm_step[2];
 // synthetic voices: base pitch Hz, pitch drop, decay per 16 kHz sample, noise share, noise colour (0 dark..1 bright)
 typedef struct {float hz,drop,decay,noise,bright;} DdmSynth;
 static const DdmSynth ddm_synth[DDM_VOICES]={
-    {58,2.6f,0.99930f,0.04f,0.2f},{185,0.6f,0.99780f,0.70f,0.7f},{98,0.7f,0.99920f,0.05f,0.3f},{150,0.7f,0.99905f,0.05f,0.3f},
-    {1650,0.f,0.9880f,0.30f,0.8f},{1100,0.f,0.99800f,0.97f,0.6f},{0,0.f,0.99600f,1.f,1.f},{0,0.f,0.99935f,1.f,1.f},
-    {0,0.f,0.99978f,1.f,0.95f},{196,0.25f,0.99880f,0.03f,0.4f},{290,0.25f,0.99860f,0.03f,0.4f},{520,0.12f,0.99930f,0.10f,0.6f},
-    {660,0.f,0.99935f,0.f,0.5f},{990,0.f,0.99930f,0.f,0.5f},{545,0.f,0.99820f,0.f,0.5f},{1220,0.f,0.99500f,0.f,0.5f},
+    {58,2.6f,0.99930f,0.04f,0.2f},{185,0.6f,0.99780f,0.70f,0.7f},{1650,0.f,0.9880f,0.30f,0.8f},{150,0.7f,0.99905f,0.05f,0.3f},
+    {98,0.7f,0.99920f,0.05f,0.3f},{0,0.f,0.99600f,1.f,1.f},{0,0.f,0.99935f,1.f,1.f},{0,0.f,0.99978f,1.f,0.95f},
+    {1100,0.f,0.99800f,0.97f,0.6f},
+    {290,0.25f,0.99860f,0.03f,0.4f},{196,0.25f,0.99880f,0.03f,0.4f},{520,0.12f,0.99930f,0.10f,0.6f},{1220,0.f,0.99500f,0.f,0.5f},
+    {545,0.f,0.99820f,0.f,0.5f},{990,0.f,0.99930f,0.f,0.5f},{660,0.f,0.99935f,0.f,0.5f},
     {0,0.f,0.99600f,1.f,0.9f},{0,0.f,0.99840f,1.f,0.98f}};
 static float ddm_level(int v){
-    int toms=v==2||v==3,hats=v==6||v==7,cym=v==8,rim=v==4||v==5;
+    int toms=v==3||v==4,hats=v==5||v==6,cym=v==7,rim=v==2||v==8;
     float g=v<9?UNIT(DDM,2):UNIT(DDM,6);
     if(toms)g*=UNIT(DDM,8);
     if(hats)g*=UNIT(DDM,9);
@@ -43,7 +52,7 @@ static float ddm_level(int v){
 }
 void ddm_hit(int v,float vel){
     if(v<0||v>=DDM_VOICES)return;
-    if(v==6)ddm_play[7].on=0;                      // the closed hat chokes the open one
+    if(v==5)ddm_play[6].on=0;                      // the closed hat chokes the open one
     DdmPlayer *p=&ddm_play[v];
     *p=(DdmPlayer){.pos=0,.gain=vel,.env=1,.pitch=1,.on=1};
 }
@@ -65,11 +74,11 @@ static float ddm_voice16(int v){
     if(s->hz>0){
         p->phase=wrap(p->phase+s->hz*(1+s->drop*(p->pitch-0.02f))/16000.f);p->pitch*=0.9965f;
         float tone=sinus(p->phase);
-        if(v==12||v==13||v==14)tone=(p->phase<0.5f?1:-1)*0.6f+0.5f*sinus(wrap(p->phase*1.48f));  // bells
-        if(v==4||v==15)tone=sinus(p->phase)*0.9f;
+        if(v==13||v==14||v==15)tone=(p->phase<0.5f?1:-1)*0.6f+0.5f*sinus(wrap(p->phase*1.48f));  // bells
+        if(v==2||v==12)tone=sinus(p->phase)*0.9f;
         out=tone*(1-s->noise);
     }
-    out+=nz*s->noise*(v==5?(p->pos<480&&p->pos%160<60?1.f:0.45f):1.f);
+    out+=nz*s->noise*(v==8?(p->pos<480&&p->pos%160<60?1.f:0.45f):1.f);
     out*=p->env;p->env*=s->decay;p->pos++;
     if(p->env<0.0005f)p->on=0;
     return out;
@@ -126,6 +135,6 @@ static void ddm_defaults(void){
     for(int k=0;k<2;k++)for(int p=0;p<32;p++)for(int i=0;i<16;i++){
         uint16_t m=0;
         if(p<8)for(int v=0;v<10;v++){const char *g=k?p220[p][v]:p110[p][v];if(g&&g[i]=='x')m|=1u<<v;}
-        ddm.pattern[k][p][i]=m;
+        ddm.pattern[k][p][i]=ddm_remap06(m,k);   // the grooves were written in the 0.6 order
     }
 }

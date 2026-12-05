@@ -47,7 +47,13 @@ const char *factory_name(int bank,int index){
     const FactoryPatch *p=factory_find(bank,index);
     return p?p->name:"";
 }
+// 0.7: the sends (pedals, DOD, spring, pan) are the mix, not the sound: presets leave them alone
+static int is_send(int m,int k){
+    static const uint8_t first[MACHINES]={68,40,20,8,52,28,16,48,255,255,255,255};
+    return m<MACHINES&&first[m]!=255&&k>=first[m]&&k<first[m]+(m==ORGAN?8:4);
+}
 static int factory_owns(int bank,int k){
+    if(is_send(bank==MACHINES?ORGAN:bank,k))return 0;
     switch(bank){
     case DR: return k>=3&&k<=5;
     case SR: return k==3||k==4;

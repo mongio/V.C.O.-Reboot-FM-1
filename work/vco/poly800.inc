@@ -4,7 +4,7 @@
 // its ONE 24 dB filter for all the voices, opened by one DEG that every new key restarts. Amplitude DEGs have
 // six stages: attack, decay to the break point, slope to the sustain, release. Chorus, noise, chord memory, hold.
 enum { P8_VOICES=8 };
-typedef struct {int note,gate,used;float p1,p2,inc1,inc2;Env deg;float level,slope_target;} P8Voice;
+typedef struct {int note,gate,used;float p1,p2,inc1,inc2;Env deg,deg2;float level,slope_target;} P8Voice;
 static P8Voice p8[P8_VOICES];
 static unsigned p8_next;
 static float p8_f[4],p8_fenv,p8_mg,p8_mg_delay,p8_chorus_phase;
@@ -35,10 +35,14 @@ static void p8_start(int note){
     if(v<0)v=p8_next++%voices;
     static const int interval[5]={0,3,4,5,7};
     P8Voice *x=&p8[v];
-    x->note=note;x->gate=1;x->used=1;x->deg.stage=1;
-    x->inc1=hz[clamp(note,0,127)]/RATE*0.5f;          // 16' = one octave under the key's 8'
-    x->inc2=x->inc1*fm_exp2f((interval[VAL(P800,8)]+(VAL(P800,7)-3)*0.04f)/12.f);
-    p8_fstage=1;                                      // the one filter DEG restarts on every key
+    x->note=note;x->gate=1;x->used=1;x->deg.stage=1;x->deg2.stage=1;
+    // 16' = one octave under the key's 8'; OCTAVE low / mid / high moves each DCO by an octave (0.7)
+    static const float oct[3]={0.5f,1,2};
+    float base=hz[clamp(note,0,127)]/RATE*0.5f;
+    x->inc1=base*oct[VAL(P800,42)];
+    x->inc2=base*oct[VAL(P800,43)]*fm_exp2f((interval[VAL(P800,8)]+(VAL(P800,7)-3)*0.04f)/12.f);
+    // the one filter DEG: MULTI restarts on every key, SINGLE only when no key was held
+    if(VAL(P800,44)||p8_keys_down<=1)p8_fstage=1;
 }
 void p8_note(int note,int on){
     if(!on){
@@ -48,7 +52,7 @@ void p8_note(int note,int on){
         return;
     }
     if(VAL(P800,22))for(int i=0;i<P8_VOICES;i++)p8[i].gate=0;   // HOLD: a new key lets the held ones go
-    p8_keys_down++;
+    p8_keys_down++;   // counted before the voices start, so SINGLE sees the first key as 1
     if(VAL(P800,23)&&p8_chord_n){for(int c=0;c<p8_chord_n;c++)p8_start(note+p8_chord[c]);}
     else p8_start(note);
 }
@@ -76,7 +80,9 @@ static float poly800_audio(float *right){
     int any=0;for(int i=0;i<P8_VOICES;i++)if(p8[i].used){any=1;break;}
     if(!any&&p8_fenv<0.0001f){*right=0;return 0;}
     // MG with delay; its depth comes in after MG DELAY
-    p8_mg=wrap(p8_mg+(0.15f+0.6f*VAL(P800,30))/RATE);
+    // MG: free (0.15-18.8 Hz) or on the master tempo (0.7)
+    float mg_hz=VAL(P800,45)?(float)(bpm_base+VAL(DR,7))/(60.f*sync_beats[VAL(P800,45)]):0.15f+0.6f*VAL(P800,30);
+    p8_mg=wrap(p8_mg+mg_hz/RATE);
     float mg=1-4*fm_fabsf(p8_mg-0.5f);
     int held=0;for(int i=0;i<P8_VOICES;i++)if(p8[i].used&&p8[i].gate)held=1;
     if(held)p8_mg_delay=fm_minf(1.f,p8_mg_delay+1.f/(RATE*(0.01f+0.12f*VAL(P800,31))));else p8_mg_delay=0;
@@ -89,12 +95,13 @@ static float poly800_audio(float *right){
     for(int i=limit;i<P8_VOICES;i++)if(p8[i].gate)p8[i].gate=0;   // the governor: over the limit, released
     for(int i=0;i<P8_VOICES;i++){
         P8Voice *x=&p8[i];if(!x->used)continue;
-        float a=p8_deg(&x->deg,x->gate,16);
-        if(!x->deg.stage){x->used=0;continue;}
+        // DEG1 shapes DCO1, DEG2 shapes DCO2 (0.7: two generators, as on the panel)
+        float a=p8_deg(&x->deg,x->gate,16),a2=VAL(P800,3)?p8_deg(&x->deg2,x->gate,36):0;
+        if(!x->deg.stage&&(!VAL(P800,3)||!x->deg2.stage)){x->used=0;continue;}
         x->p1=wrap(x->p1+x->inc1*vib);x->p2=wrap(x->p2+x->inc2*vib);
-        float s=p8_dco(x->p1,x->inc1*vib,!VAL(P800,0),VAL(P800,1))*VAL(P800,2)*(1/31.f);
-        if(VAL(P800,3))s+=p8_dco(x->p2,x->inc2*vib,!VAL(P800,4),VAL(P800,5))*VAL(P800,6)*(1/31.f);
-        sum+=s*a;if(x->note>top)top=x->note;
+        float s=p8_dco(x->p1,x->inc1*vib,!VAL(P800,0),VAL(P800,1))*VAL(P800,2)*(1/31.f)*a;
+        if(VAL(P800,3))s+=p8_dco(x->p2,x->inc2*vib,!VAL(P800,4),VAL(P800,5))*VAL(P800,6)*(1/31.f)*a2;
+        sum+=s;if(x->note>top)top=x->note;
     }
     sum+=noise()*VAL(P800,9)*(1/31.f)*0.5f*p8_fenv;
     // VCF: 24 dB, keyboard track from the highest note (0 / half / full), EG intensity, MG

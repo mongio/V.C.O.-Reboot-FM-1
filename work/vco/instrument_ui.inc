@@ -16,6 +16,9 @@ static void instrument_screen(int m){
     // 0.6: the SuperPartner/Bravissimo panel (the Reverb listing MatrixSynth showed) and the Hammond tank Mario sent
     if(partner_view){palette=pal_bravissimo;pixels=pixels_bravissimo;}
     else if(m==SPRING){palette=pal_spring;pixels=pixels_spring;}
+    // 0.7: Mario's DDM and Poly-800 photographs (the DDM shown is the one being edited)
+    else if(m==DDM){palette=sr_edit_b?pal_ddm220:pal_ddm110;pixels=sr_edit_b?pixels_ddm220:pixels_ddm110;}
+    else if(m==P800){palette=pal_poly800;pixels=pixels_poly800;}
     const uint16_t mint=RGB(126,226,187),gold=RGB(240,166,76);
     char digits[12],value[20];
     cv_begin(240,30,C_BLACK);
@@ -23,6 +26,12 @@ static void instrument_screen(int m){
     if(live_page)cv_text(205,7,&FONT_XS,"LIVE",gold);
     else{number(partner_view?partner_page+1:page_no+1,digits);int end=cv_text(191,8,&FONT_XS,digits,gold);
         end=cv_text(end,8,&FONT_XS,"/",C_GRAY);number(partner_view?PARTNER_PAGES:pages[m],digits);cv_text(end,8,&FONT_XS,digits,C_GRAY);}
+    // 0.7: the Bravissimo's three line lamps (I, II, III), lit as each line plays, as on the panel
+    if(partner_view)for(int l=0;l<3;l++){
+        float b=vco_brav_led(l);int on=studio.val[ORGAN][24+4*l];
+        uint16_t c=!on?C_DIM:b>0.25f?RGB(255,60,40):RGB(90,24,20);
+        cv_rect(150+12*l,10,8,8,c);
+    }
     cv_blit(0,0);cv_begin(240,80,C_BLACK);
     if(pixels)for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
     else{   // DDM and Poly-800: a drawn front, black with the maker's band, until there are photographs

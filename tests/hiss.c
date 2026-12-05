@@ -15,5 +15,5 @@ int main(int argc,char **argv){
    float r=bbd_process(sig,&cfg);
    float lr[2]={r+0.65f*hiss_out[0],r+0.65f*hiss_out[1]};fwrite(lr,4,2,stdout);
  }
- fprintf(stderr,"%d ms corner %.0f Hz\n",vco_delay_ms(),hiss_corner);
+ fprintf(stderr,"%d ms\n",vco_delay_ms());
 }

@@ -2,6 +2,15 @@
 
 V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor.
 
+## 0.7 TEST · three-line Bravissimo, sends, master-tempo sync
+
+[Editor with installer](dist/VCO_Reboot_FM1_0_7_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_7_TEST.fwsc) · [Changes](RELEASE-0.7.md)
+
+- **Bravissimo** rebuilt: three simultaneous lines in three registers, DUET in two voices, LOW, an 8'+4' divider voice, line lamps; accordion accompaniment.
+- **Sends** on every instrument (pedals, DOD, spring, pan); chorus and phaser **before or after** the delay, per scene.
+- **Master tempo sync** for the DOD time and every LFO/MG and pedal speed.
+- DOD up to 640 ms with the clock whistle only at the end; measured hiss; louder SR-88; DDM in pad order; Poly-800 with two DEGs and DCO octaves; photographs of the DDM and Poly-800.
+
 ## 0.6 TEST · new instruments, stronger monosynths, presets with names
 
 [Editor with installer](dist/VCO_Reboot_FM1_0_6_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_6_TEST.fwsc) · [Changes and controls](RELEASE-0.6.md)

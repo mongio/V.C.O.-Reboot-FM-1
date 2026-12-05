@@ -7,8 +7,9 @@ usage: ddm_samples.py DDM110_DIR DDM220_DIR [OUT.h]"""
 import subprocess, sys
 import numpy as np
 
-V110 = ["BassDrum", "Sd", "Lt", "Ht", "Rs", "Cp", "Ch", "Oh", "Cy"]
-V220 = ["Lo_Conga", "Hi_Conga", "Timbale", "Lo_Agogo", "Hi_Agogo", "Cowbell", "Woodblock", "Cabasa", "Tamb"]
+# 0.7: the machines' own pad order (after ACCENT)
+V110 = ["BassDrum", "Sd", "Rs", "Ht", "Lt", "Ch", "Oh", "Cy", "Cp"]
+V220 = ["Hi_Conga", "Lo_Conga", "Timbale", "Woodblock", "Cowbell", "Hi_Agogo", "Lo_Agogo", "Cabasa", "Tamb"]
 
 def load(path):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],

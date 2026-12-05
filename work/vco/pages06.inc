@@ -68,7 +68,7 @@ static void system_screen(void){
     if(cpu>cpu_peak||plat_ms()-cpu_peak_at>3000){cpu_peak=cpu;cpu_peak_at=plat_ms();}
     cv_begin(240,120,C_BLACK);
     cv_text(6,3,&FONT_XS,"GLOBAL / SYSTEM",amber);
-    cv_text(6,21,&FONT_M,"V.C.O. Reboot 0.6",C_WHITE);
+    cv_text(6,21,&FONT_M,"V.C.O. Reboot 0.7",C_WHITE);
     number((int)cpu,buf);int end=cv_text(6,52,&FONT_XS,"CPU",C_GRAY);end=cv_text(end+6,52,&FONT_B,buf,cpu>85?amber:mint);
     end=cv_text(end,52,&FONT_XS,"%  peak",C_GRAY);number((int)cpu_peak,buf);cv_text(end+6,52,&FONT_B,buf,cpu_peak>85?amber:mint);
     if(vco_governor){end=cv_text(end+10,52,&FONT_XS,"governor",amber);number(vco_governor,buf);cv_text(end+4,52,&FONT_XS,buf,amber);}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 #include "plat.h"
-#define APP_NAME "V.C.O. REBOOT 0.6"
+#define APP_NAME "V.C.O. REBOOT 0.7"
 #define APP_SPLASH_RGB RGB(237,164,79)
 #define APP_TOUCH
 #define APP_BLOCK 128u

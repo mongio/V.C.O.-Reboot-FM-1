@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 typedef struct {float b,a1,a2,x1,x2,y1,y2;} DrumBand;
-static DrumBand dr_low,dr_high,dr_clap,sr_hat,sr_plate,sr_wire;
+static DrumBand dr_low,dr_high,dr_clap,sr_hat,sr_plate,sr_wire,sr_snap,sr_click;
 static uint32_t dr_shift=1,dr_clock,sr_seed=137;
 static float accent_env,metal_attack,metal_body,clap_burst,clap_room,sn_shell;
 static float sr_body,sr_tick,sr_tail,sr_sn_tick,sr_tone_lp;
@@ -17,6 +17,8 @@ static void rhythm_init(void){
     band_init(&dr_low,3450,6.05f,RATE);band_init(&dr_high,7120,6.05f,RATE);
     band_init(&dr_clap,910,1.15f,RATE);
     band_init(&sr_hat,11740,3.8f,44100);band_init(&sr_plate,11900,4.2f,44100);band_init(&sr_wire,11250,1.9f,44100);
+    // 0.7: the middle the 0.6 board lacked (6-10 dB under the DR-110 between 150 Hz and 5 kHz)
+    band_init(&sr_snap,1900,1.1f,44100);band_init(&sr_click,3300,1.6f,44100);
 }
 static void rhythm_hit(int kit,int lane,float vel){
     if(kit==0){
@@ -69,16 +71,18 @@ static float sr88_audio(void){
     Drums *d=&drums[1];sr_seed^=sr_seed<<13;sr_seed^=sr_seed>>17;sr_seed^=sr_seed<<5;
     float n=(int32_t)sr_seed*(1.f/2147483648.f);
     float hat=band_run(&sr_hat,n),plate=band_run(&sr_plate,n),wire=band_run(&sr_wire,n);
+    float snap=band_run(&sr_snap,n),click=band_run(&sr_click,n);
     float pitch=81+32*d->pitch;d->phase=wrap(d->phase+pitch/44100);d->pitch*=0.9979f;
-    float body=d->amp[0]*(sinus(d->phase)+0.075f*sinus(2*d->phase))+0.18f*sr_tick;
+    float body=d->amp[0]*(sinus(d->phase)+0.16f*sinus(2*d->phase)+0.06f*sinus(3*d->phase))+0.18f*sr_tick+0.5f*sr_tick*click;
     sr_tick*=0.983f;d->amp[0]*=0.99937f;
     d->sn_phase=wrap(d->sn_phase+172.f/44100);
-    float sn=sr_sn_tick*0.40f+0.18f*sr_body*sinus(d->sn_phase)+2.0f*d->amp[1]*wire;
+    float sn=sr_sn_tick*0.40f+0.42f*sr_body*(sinus(d->sn_phase)+0.5f*sinus(wrap(d->sn_phase*1.6f)))+2.0f*d->amp[1]*wire
+            +1.6f*d->amp[1]*snap;
     sr_sn_tick*=0.99f;sr_body*=0.9987f;d->amp[1]*=0.9983f;
-    float top=2.1f*hat*d->amp[2]+plate*(1.55f*d->amp[3]+0.12f*sr_tail);
+    float top=2.1f*hat*d->amp[2]+plate*(1.55f*d->amp[3]+0.12f*sr_tail)+0.55f*click*(d->amp[2]+0.6f*d->amp[3]);
     d->amp[2]*=0.99842f;d->amp[3]*=0.99966f;sr_tail*=0.99984f;
     float signal=body+sn+top;
     sr_tone_lp+=0.12f*(signal-sr_tone_lp);
     float tone=UNIT(SR,4);
-    return sr_tone_lp+(signal-sr_tone_lp)*(0.12f+0.88f*tone);
+    return 1.25f*(sr_tone_lp+(signal-sr_tone_lp)*(0.12f+0.88f*tone));
 }

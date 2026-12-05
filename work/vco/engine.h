@@ -10,7 +10,13 @@ enum { MAXP=80, LANES=7, STEPS=100 };
 enum { MS_FILTER=64, MS_DRIVE=65, SH_DRIVE=36 };
 // the SuperPartner's panel (0.6): START KEY/CONTINUOUS, BASS / BASS GUITAR, ADD PERCUSSION, a second rhythm tab,
 // BALANCE (bass against chords), the Extra Men's p-f
-enum { SP_START=44, SP_BASS=45, SP_PERC=46, SP_RHYTHM2=47, SP_BALANCE=48, SP_PF=49 };
+enum { DOD_SYNC=8, MS_MGSYNC=66, SH_LFOSYNC=37, FX_POSITION=4, FX_SYNC=5 };
+float tempo_hz(int sync);
+float vco_brav_led(int line);
+void vco_fill_new(uint8_t (*val)[MAXP]);
+extern const uint8_t pages06[MACHINES];
+extern const float sync_beats[9];
+enum { SP_START=44, SP_BASS=45, SP_PERC=46, SP_RHYTHM2=47, SP_BALANCE=48, SP_PF=49, SP_STYLE=50 };
 typedef struct {
     uint32_t magic;
     uint8_t val[MACHINES][MAXP], kit[2][16][16], melody[STEPS], count;
@@ -31,6 +37,7 @@ typedef struct {uint32_t magic;uint16_t pattern[2][32][16];} DdmBank;
 extern DdmBank ddm;
 extern const char *const ddm_voice_name[19];
 void ddm_hit(int voice,float vel);
+uint16_t ddm_remap06(uint16_t mask,int machine);
 extern const int ddm_has_samples;
 void p8_note(int note,int on);
 void vco_defaults(void);

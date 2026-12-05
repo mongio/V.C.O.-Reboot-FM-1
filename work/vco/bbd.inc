@@ -8,8 +8,8 @@ static unsigned bucket_head;
 static float bbd_phase, bbd_rate, held_charge, in1, in2, out1, out2;
 static float prior_send, feedback_dc, return_audio;
 typedef struct {float rate,input_pole,output_pole,feedback,stress,hiss,bleed;} BbdControls;
-static float hiss_corner;
-static void hiss_tune(float corner);
+static int hiss_tuned;
+static void hiss_tune(void);
 static BbdControls bbd_controls(void){
     float ms=(float)vco_delay_ms();
     float clock=2048000.f/ms;
@@ -19,13 +19,15 @@ static BbdControls bbd_controls(void){
     float bandwidth=fm_minf(5400.f,clock*(0.39f-0.09f*stress));
     float pre=1-fm_expf(-TAU*bandwidth*1.35f/RATE);
     float post=1-fm_expf(-TAU*bandwidth/RATE);
-    // Hiss corner near half the clock: 2.2 kHz at 451 ms, as measured; brighter on short times.
-    float corner=fm_clampf(0.5f*clock,1100.f,4800.f);
-    if(fm_fabsf(corner-hiss_corner)>8.f){hiss_corner=corner;hiss_tune(corner);}
+    // 0.7: the hiss's corner is the pedal's fixed output filter, the same at 451 and at ~600 ms (track 08 and
+    // arpeggio.wav): flat to 1 kHz, +3 dB at 1.25-1.6 kHz, -7 dB at 2.5 kHz, -13 dB at 3.15 kHz.
+    if(!hiss_tuned){hiss_tuned=1;hiss_tune();}
     // Level: 100 = about -44 dB below full scale, rising a little with the delay time.
     float hiss=0.024f*UNIT(DOD,6)*(0.75f+0.5f*stress);
+    // 0.7: the clock whistle only at the end of the modification's travel: nothing under 600 ms, full at 640
+    float whistle=fm_clampf((ms-600.f)/40.f,0,1);
     return (BbdControls){clock/RATE,pre,post,1.26f*UNIT(DOD,1),stress,
-        hiss,stress*UNIT(DOD,7)*0.047f};
+        hiss,whistle*whistle*UNIT(DOD,7)*0.047f};
 }
 // 0.6: the duo's own recordings (track 05 and 08, the delay alone at the opening) give the hiss:
 // flat from about 150 Hz to the half-clock corner, then a fall of about 24 dB per octave to 4 kHz, two
@@ -36,10 +38,11 @@ static HissBiquad hiss_lp[2];
 static float hiss_hp[2],hiss_env,hiss_drift,hiss_drift_target,hiss_out[2];
 static unsigned hiss_drift_age;
 static uint32_t hiss_seed=0x2545F491u;
-static void hiss_tune(float corner){
-    static const float q[2]={0.5412f,1.3066f};   // fourth-order Butterworth: the measured fall to 4 kHz
-    float w=TAU*corner/RATE,c=fm_cosf(w),sn=fm_sinf(w);
+static void hiss_tune(void){
+    // two sections fitted to the measured curve (2.7 kHz Q 0.8, 1.8 kHz Q 1.8)
+    static const float q[2]={0.8f,1.8f},fc[2]={2700.f,1800.f};
     for(int j=0;j<2;j++){
+        float w=TAU*fc[j]/RATE,c=fm_cosf(w),sn=fm_sinf(w);
         HissBiquad *b=&hiss_lp[j];float alpha=sn/(2*q[j]),a0=1+alpha;
         b->b0=b->b2=(1-c)*0.5f/a0;b->b1=(1-c)/a0;b->a1=-2*c/a0;b->a2=(1-alpha)/a0;
     }
@@ -79,7 +82,7 @@ static float bbd_process(float input,const BbdControls *c){
     float artifacts=0;
     // Clock leakage bypasses the reconstruction filter. No whine is mixed
     // above the internal Nyquist limit during a sudden time change.
-    if(c->stress>0&&bbd_rate<0.49f)artifacts=c->bleed*sinus(bbd_phase);
+    if(c->bleed>0&&bbd_rate<0.49f)artifacts=c->bleed*sinus(bbd_phase);
     float a=fm_fabsf(out2);hiss_env+=(a-hiss_env)*(a>hiss_env?0.004f:0.00015f);
     bbd_hiss(c->hiss);
     // A little of the hiss goes round the loop, as in the pedal; the rest is added per side.
