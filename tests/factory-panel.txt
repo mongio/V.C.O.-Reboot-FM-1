@@ -12,7 +12,7 @@ expect factory 0
 expect page 5
 turn SELECT 1
 wait 160
-expect page 10
+expect page 11
 turn PRESET -1
 wait 160
 expect factory 2

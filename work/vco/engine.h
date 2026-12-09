@@ -8,15 +8,17 @@ enum { MS, SH, DR, SR, ORGAN, MAKER, DDM, P800, DOD, SPRING, CS9, PT9, MACHINES 
 enum { MAXP=80, LANES=7, STEPS=100 };
 // 0.6 controls added after the 0.5 pages (their indices stay)
 enum { MS_FILTER=64, MS_DRIVE=65, SH_DRIVE=36 };
-// the SuperPartner's panel (0.6): START KEY/CONTINUOUS, BASS / BASS GUITAR, ADD PERCUSSION, a second rhythm tab,
-// BALANCE (bass against chords), the Extra Men's p-f
 enum { DOD_SYNC=8, MS_MGSYNC=66, SH_LFOSYNC=37, FX_POSITION=4, FX_SYNC=5 };
 float tempo_hz(int sync);
 float vco_brav_led(int line);
 void vco_fill_new(uint8_t (*val)[MAXP]);
 extern const uint8_t pages06[MACHINES];
 extern const float sync_beats[9];
-enum { SP_START=44, SP_BASS=45, SP_PERC=46, SP_RHYTHM2=47, SP_BALANCE=48, SP_PF=49, SP_STYLE=50 };
+// 0.8: BALANCE is the percussion's tone (owner's manual: VOLUME/BALANCE = volume and tone of the percussion group)
+enum { SP_START=44, SP_BASS=45, SP_PERC=46, SP_RHYTHM2=47, SP_TONE=48, SP_PF=49, SP_STYLE=50 };
+float vco_partner_lamp(void);
+void vco_from07(uint8_t (*val)[MAXP]);
+void vco_organ07(uint8_t *organ);
 typedef struct {
     uint32_t magic;
     uint8_t val[MACHINES][MAXP], kit[2][16][16], melody[STEPS], count;

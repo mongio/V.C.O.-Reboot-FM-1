@@ -32,6 +32,8 @@ static void instrument_screen(int m){
         uint16_t c=!on?C_DIM:b>0.25f?RGB(255,60,40):RGB(90,24,20);
         cv_rect(150+12*l,10,8,8,c);
     }
+    // 0.8: the yellow ON switch, lit on the first beat of each bar
+    if(partner_view){float b=vco_partner_lamp();cv_rect(132,10,8,8,b>0.3f?RGB(255,210,40):RGB(80,66,14));}
     cv_blit(0,0);cv_begin(240,80,C_BLACK);
     if(pixels)for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
     else{   // DDM and Poly-800: a drawn front, black with the maker's band, until there are photographs
@@ -66,7 +68,7 @@ static void instrument_screen(int m){
         if(vco_delay_ms()>300){number(2048000/vco_delay_ms(),digits);end=cv_text(61,107,&FONT_XS,"Clock",C_GRAY);
             end=cv_text(end+4,107,&FONT_XS,digits,gold);cv_text(end+3,107,&FONT_XS,"Hz",C_GRAY);}
         cv_text(185,107,&FONT_XS,studio.val[DOD][4]?"VCO MOD":"STOCK",mint);
-    }else if(partner_view){cv_text(5,107,&FONT_XS,"PLAY rhythm   Lower keys: chord",mint);
+    }else if(partner_view){cv_text(5,107,&FONT_XS,studio.val[ORGAN][SP_START]==3?"PLAY   Lower keys: chord (HOLD)":"PLAY rhythm   Lower keys: chord",mint);
     }else if((m==MS||m==ORGAN)&&studio.val[MS][35]){
         cv_text(5,107,&FONT_XS,"ESP",mint);number(vco_frequency(),digits);
         int end=cv_text(30,107,&FONT_XS,digits,C_WHITE);cv_text(end+3,107,&FONT_XS,"Hz",C_GRAY);

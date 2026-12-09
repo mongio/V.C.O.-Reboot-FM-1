@@ -76,6 +76,11 @@ void vco_fill_new(uint8_t (*val)[MAXP]){
     for(int m=0;m<MACHINES;m++)for(int p=4*pages06[m];p<4*pages[m];p++)val[m][p]=panels[m][p/4].knob[p%4].initial;
 }
 float vco_brav_led(int l){return l>=0&&l<3?brav_led[l]:0;}
+// 0.8: a 0.6/0.7 SuperPartner. ADD PERCUSSION used to make the chords percussive (now Chord style "Percussive");
+// it now switches the percussion group, which those versions always played: on. START "Key" (1) is now
+// "Key + continuous", the same behaviour. BALANCE (bass against chords) is now the percussion's tone.
+void vco_organ07(uint8_t *o){if(o[SP_PERC]&&!o[SP_STYLE])o[SP_STYLE]=2;o[SP_PERC]=1;}
+void vco_from07(uint8_t (*val)[MAXP]){vco_organ07(val[ORGAN]);}
 static int detected_hz;
 int vco_frequency(void){return detected_hz;}
 int vco_esp_gate(void){return esp_trigger;}
@@ -224,7 +229,8 @@ void vco_release(int m,int note,int lower){
 #include "superpartner.inc"
 void vco_play(int yes){
     partner_time=0;partner_pos=partner_pos2=0;partner_last_style=0;extra_env=0;partner_waiting=1;bass_env=chord_env=0;
-    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=0;for(int i=0;i<3;i++)brav[i]=(BravLine){0};phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
+    pk.n=0;partner_bar=0;partner_lamp=0;brav_idx=brav_slot=brav_duet=0;
+    ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=0;__builtin_memset(brav,0,sizeof brav);phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
     seq_gate=arp_gate=0;gate_left=0;acc_gate=chord_gate=0;
 }
 int vco_running(void){return running;}
@@ -236,7 +242,7 @@ void vco_silence(void){
     for(int i=0;i<DDM_VOICES;i++)ddm_play[i].on=0;
     for(int i=0;i<P8_VOICES;i++){p8[i]=(P8Voice){0};}
     p8_fenv=0;p8_fstage=0;p8_keys_down=0;
-    contact_count=0;lower_keys.n=sh_latched.n=0;for(int k=0;k<2;k++)for(int i=0;i<POLY;i++)tone[k][i].used=0;
+    contact_count=0;lower_keys.n=sh_latched.n=0;__builtin_memset(&pkit,0,sizeof pkit);for(int k=0;k<2;k++)for(int i=0;i<POLY;i++)tone[k][i].used=0;
 }
 static void clock_sh(float interval){
     Held *h=VAL(SH,35)&&sh_latched.n?&sh_latched:&held[1];int mode=VAL(SH,22);
@@ -256,54 +262,57 @@ static void clock_sh(float interval){
     gate_left=interval*(0.08f+0.91f*UNIT(SH,26));
     if(VAL(SH,24)&&studio.count&&studio.melody[seq_cursor]==129)gate_left=interval+2;
 }
-// 0.7 Bravissimo: three lines that play AT THE SAME TIME, each in its own register (III low, II middle, I high),
-// each with its own rhythm on the SuperPartner's grid (so it follows the master tempo and START KEY):
-//   III the bass beats of the rhythm, root and fifth;  II the rhythm's chord/Extra Men accents, a turn inside
-//   the chord;  I a running arpeggio up and down the chord over two octaves (16ths on the Latin and Shake
-//   rhythms, 8ths or triplet 8ths on the others). Together the lines cover four octaves.
-// DUET: the line plays two voices, its note and the next chord tone above (the recordings: fourths/fifths);
-// LOW: an octave down. LANE TIMING "together": every line on line I's rhythm.
-// The voice: divider square at 8' plus 4' (the strong second harmonic measured on the tapes), softened,
-// held until the line's next note; DECAY from short and plucked to held (the recordings: held).
-// Figures are a reconstruction (no published SuperPartner pattern data).
-static void brav_notes(int *notes,int *n){
-    *n=lower_keys.n>8?8:lower_keys.n;
-    for(int i=0;i<*n;i++){int j=i;while(j&&notes[j-1]>lower_keys.key[i]){notes[j]=notes[j-1];j--;}notes[j]=lower_keys.key[i];}
-}
-static uint32_t brav_mask(int style,int line){
-    const PartnerStyle *p=&partner_styles[style];
-    uint32_t all=(p->steps>=32?0xffffffffu:(1u<<p->steps)-1u),beats=0;
-    for(int i=0;i<(int)p->steps;i+=p->subdivisions)beats|=1u<<i;
-    int fast=style<=7;   // Bossa Nova .. Shake: running 16ths on line I
-    uint32_t run=fast&&p->subdivisions==4?all:(p->subdivisions==6?0x555555u:0x5555u)&all;
-    if(VAL(ORGAN,38)||line==0)return run;
-    if(line==1)return (p->chord|p->extra)?(p->chord|p->extra):beats;
-    return beats|p->bass;
-}
-static void brav_line_step(int style,int pos,int l,int *notes,int n,float step_len){
-    if(!VAL(ORGAN,24+4*l)||!(brav_mask(style,l)&(1u<<pos)))return;
-    BravLine *b=&brav[l];
-    int t;          // chord-tone index, may run past the chord into higher octaves
-    if(l==0){int span=2*n,cyc=span>1?2*span-2:1,k=(int)(b->idx++%(unsigned)cyc);t=k<span?k:cyc-k;}
-    else if(l==1){static const int turn[4]={0,2,1,2};t=turn[b->idx++&3]%(n>0?n:1);}
-    else {t=(b->idx++&1)?(n>2?2:n-1):0;}
-    int reg=l==0?12:l==1?0:-12;
-    if(VAL(ORGAN,26+4*l))reg-=12;
-    int note=notes[t%n]+12*(t/n)+reg;
-    int duet=VAL(ORGAN,25+4*l),t2=t+1,note2=notes[t2%n]+12*(t2/n)+reg;
-    b->voices=duet?2:1;
-    b->inc[0]=hz[clamp(note,0,124)]/RATE;b->inc[1]=hz[clamp(note2,0,124)]/RATE;
-    b->amp=1;b->hold=step_len*(0.9f+3.5f*UNIT(ORGAN,27));brav_led[l]=1;
+// 0.8 Bravissimo, after Farfisa's patent US 3,832,479 (L. Aliprandi, 1972) and the Professional 110 owner's manual.
+// Three note pickers on the chord: f1 the lowest key, f2 the second from the left, f3 the highest; the three ON
+// tabs (columns I, II, III) let f1, f2, f3 through. At each step of the rhythm the programmer picks WHICH note and
+// in WHICH octave (as played, or one, two, three octaves down: four octaves; "Arp octaves" 5 adds one more).
+// The 15 designs go up, down or up and down, with rhythmic pauses, and change with the rhythm. A note whose ON is
+// up leaves a rest, so two ONs give an arpeggio of two notes. LOW: one more divider, an octave down (per column).
+// DUET (with its ON): that note leaves the arpeggio and bounces instead - the lowest and the highest of the DUET
+// notes alternate (one DUET note: it bounces between two octaves), on the same eighths whatever the rhythm.
+// The voice: divider squares (the patent takes the notes from the top octave and divides them), 8' plus 4'.
+typedef struct {uint8_t shape;uint32_t mask;} BravDesign;
+enum { B_UP, B_DOWN, B_UPDOWN };
+static const BravDesign brav_design[16]={{0,0},
+    {B_UPDOWN,0xffff},{B_UP,0xffff},{B_DOWN,0x5d5d},{B_UPDOWN,0x5555},{B_UP,0xdbdb},{B_DOWN,0xffff},{B_UP,0xffff},
+    {B_UPDOWN,0x6db6db},{B_UP,0x6db6db},{B_UPDOWN,0x5555},{B_UPDOWN,0xffffff},{B_UP,0x5555},{B_DOWN,0x5b5b},
+    {B_UPDOWN,0x36db6},{B_UP,0xfff}};
+static void brav_voice(int slot,int col,int note,float step_len){
+    BravLine *b=&brav[slot];
+    b->voices=1;b->inc[0]=hz[clamp(note,0,124)]/RATE;
+    b->amp=1;b->hold=step_len*(0.9f+3.5f*UNIT(ORGAN,27));brav_led[col]=1;
 }
 static void brav_step(int style,int pos,float step_len){
-    int notes[8],n;brav_notes(notes,&n);
-    if(!n||!style)return;
-    for(int l=0;l<3;l++)brav_line_step(style,pos,l,notes,n,step_len);
+    if(!pk.n||!style)return;
+    int sorted[8],n=pk.n>8?8:pk.n;
+    for(int i=0;i<n;i++){int j=i;while(j&&sorted[j-1]>pk.key[i]){sorted[j]=sorted[j-1];j--;}sorted[j]=pk.key[i];}
+    int f[3]={sorted[0],sorted[n>1?1:0],sorted[n-1]};
+    int on[3],duet[3],low[3];
+    for(int c=0;c<3;c++){on[c]=VAL(ORGAN,24+4*c);duet[c]=on[c]&&VAL(ORGAN,25+4*c);low[c]=VAL(ORGAN,26+4*c)?12:0;}
+    const PartnerStyle *p=&partner_styles[style];
+    const BravDesign *d=&brav_design[style];
+    int octs=VAL(ORGAN,38)?5:4,len=3*octs;
+    if(d->mask&(1u<<pos)){
+        unsigned k;
+        if(d->shape==B_UPDOWN){unsigned per=2*len-2;k=brav_idx%per;if(k>=(unsigned)len)k=per-k;}
+        else k=brav_idx%len;
+        if(d->shape==B_DOWN)k=len-1-k;
+        brav_idx++;
+        int col=k%3,oct=octs-1-k/3;
+        if(on[col]&&!duet[col])brav_voice(brav_slot++&1,col,f[col]+24-12*oct-low[col],step_len);
+    }
+    int every=p->subdivisions/2;
+    if(pos%every==0&&(duet[0]||duet[1]||duet[2])){
+        int a=-1,z=-1;for(int c=0;c<3;c++)if(duet[c]){if(a<0)a=c;z=c;}
+        int up=brav_duet++&1,col=up?z:a,note=f[col]+12-low[col];
+        if(a==z&&up)note+=12;
+        brav_voice(2,col,note,step_len*every);
+    }
 }
 static float brav_square(float p,float inc){return (p<0.5f?1.f:-1.f)+blep(p,inc)-blep(wrap(p+0.5f),inc);}
 static float bravissimo_audio(void){
     float sample=0;
-    int live=running&&lower_keys.n&&VAL(ORGAN,20);
+    int live=running&&pk.n&&VAL(ORGAN,20);
     // DECAY 0: plucked (about 60 ms); 100: held at full until the line moves on
     float u=UNIT(ORGAN,27),held=1.f-1.f/(RATE*(0.06f+6.f*u*u*u)),released=0.9985f;
     for(int l=0;l<3;l++){
@@ -319,7 +328,7 @@ static float bravissimo_audio(void){
             v+=brav_square(p,b->inc[k])+0.5f*brav_square(p2,2*b->inc[k]);   // 8' + 4'
         }
         b->lp+=0.42f*(v-b->lp);        // the divider's square, softened (about 3 kHz)
-        sample+=b->lp*b->amp*(b->voices==2?0.7f:1.f);
+        sample+=b->lp*b->amp;
     }
     return sample*0.16f*UNIT(ORGAN,31);
 }
@@ -698,12 +707,12 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
         if(!(divider++&15))for(int k=0;k<3;k++)control_tick(k);
         vib_phase=wrap(vib_phase+5.3f/RATE);
         float vib=sinus(vib_phase),random=noise(),acc=0;
-        if(running&&VAL(ORGAN,20)&&lower_keys.n){
+        if(running&&VAL(ORGAN,20)&&pk.n){
             acc=partner_accompaniment();
-            acc+=extra_voice(VAL(ORGAN,20));
+            acc+=extra_voice();
             acc_gate*=0.99945f;chord_gate*=0.99925f;
         }
-        float rhythm=drums_out(2,random)*UNIT(ORGAN,21);
+        float rhythm=partner_drums(random)*UNIT(ORGAN,21);
         float org=organ_out(vib);
         float arp=bravissimo_audio();
         float ext=esp_process(VAL(MS,40)?org+acc+rhythm+arp:arp);
@@ -713,7 +722,8 @@ void vco_render(int32_t *lr,unsigned n,unsigned master){
         // 0.7: each source on its own sends (pedals, DOD, spring) and pan; with every send at 100 and the pan in
         // the middle the mix is the 0.6 one exactly.
         float v[SOURCES]={mono_out(0,random,ext),mono_out(1,random,0),dr110_audio()*UNIT(DR,3),0.5f*(sr0+sr1),
-            org*UNIT(ORGAN,37),(acc+rhythm)*partner_gain,arp*UNIT(ORGAN,35),
+            org*UNIT(ORGAN,37),(acc+rhythm)*partner_gain,arp*UNIT(ORGAN,35)*2.8f,   // 0.8: the arp monitor +9 dB
+           
             maker_out(vib,divider,atk,rel)+mono_out(2,random,0),ddm_audio()*0.8f,0.5f*(poly_l+poly_r)};
         float P=0,PD=0,dL=0,dR=0,D=0,DL=0,DR_=0,S=0,w=0,wd=0,ws=0;
         for(int s=0;s<SOURCES;s++){

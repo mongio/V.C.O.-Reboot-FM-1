@@ -2,6 +2,15 @@
 
 V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor.
 
+## 0.8 TEST · the SuperPartner from Farfisa's own documents
+
+[Editor with installer](dist/VCO_Reboot_FM1_0_8_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_8_TEST.fwsc) · [Changes](RELEASE-0.8.md)
+
+- **ADD PERCUSSION** switches the SuperPartner's own percussion group (drum, snare, cymbal, bongo, cow bell, claves), with voices after the Partner 14S rhythm board.
+- **START** with four modes, including **Hold**: the chord keeps playing after the keys are let go.
+- **Bravissimo** rebuilt after Farfisa's patent US 3,832,479: lowest, second and highest key, four octaves, LOW per column, DUET bouncing the extreme notes.
+- Bass on the chord's lowest and highest keys; **Wha Wha Guitar** with a sweeping band-pass; two rhythms together add both rhythms' Extra Men; ON lamp; arp monitor raised with SEL.
+
 ## 0.7 TEST · three-line Bravissimo, sends, master-tempo sync
 
 [Editor with installer](dist/VCO_Reboot_FM1_0_7_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_7_TEST.fwsc) · [Changes](RELEASE-0.7.md)

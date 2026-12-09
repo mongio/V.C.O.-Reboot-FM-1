@@ -288,7 +288,7 @@ action($('save'),()=>{
 $('load').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
-  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.7.');
+  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.8.');
   const raw=new Uint8Array(await file.arrayBuffer());new Uint8Array(x.memory.buffer,x.scene_in(),raw.length).set(raw);
   if(!x.apply_scene_len(raw.length))throw Error('La scena contiene dati non validi.');
   held.clear();arm(false);dirty=false;step=0;choose(x.get_machine());songUI();playUI();say('Scena aperta: '+file.name);

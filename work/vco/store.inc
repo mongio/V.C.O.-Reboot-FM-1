@@ -7,13 +7,16 @@
 //   OBJ_SCENE0..2 8 named scenes: every control of every instrument and effect, tempo and mix included
 // A 0.5 (or 0.3) studio found in OBJ_SETTINGS is converted once and kept: nothing of it is lost.
 #define SOUND_MAGIC06 0x36434f56u /* "VCO6" */
-#define SOUND_MAGIC 0x37434f56u   /* "VCO7" */
+#define SOUND_MAGIC07 0x37434f56u /* "VCO7": 0.7 */
+#define SOUND_MAGIC 0x38434f56u   /* "VCO8" */
 #define MAGIC 0x56434f32u         /* the 0.3-0.5 studio (engine.c) */
 #define SEQ_MAGIC   0x53434f56u   /* "VCOS" */
 #define BANK_MAGIC06 0x42434f56u  /* "VCOB": 0.6 */
-#define BANK_MAGIC  0x37424f56u   /* "VOB7" */
+#define BANK_MAGIC07 0x37424f56u  /* "VOB7": 0.7 */
+#define BANK_MAGIC  0x38424f56u   /* "VOB8" */
 #define SCENE_MAGIC06 0x4e434f56u /* "VCON": 0.6 */
-#define SCENE_MAGIC 0x374e4f56u   /* "VON7" */
+#define SCENE_MAGIC07 0x374e4f56u /* "VON7": 0.7 */
+#define SCENE_MAGIC 0x384e4f56u   /* "VON8" */
 #define DDM_MAGIC06 0x44434f56u   /* "VCOD": 0.6, voices in the 0.6 order */
 #define DDM_MAGIC   0x37444456u   /* "VDD7": 0.7, voices in the pad order */
 enum { NAME_LEN=10, USER_SLOTS=16, SCENES=8, SCENES_PER_OBJ=3 };
@@ -80,8 +83,9 @@ static void load_all(void){
         __builtin_memcpy((uint8_t *)&o+__builtin_offsetof(Studio05,kit),buf.raw+452,889);
         if(o.val[SH][17]==2)o.val[SH][17]=1;else if(o.val[SH][17]==3)o.val[SH][17]=2;
         from_05(&o);converted=1;
-    }else if(len==(int)sizeof(SoundState)&&(buf.s.magic==SOUND_MAGIC||buf.s.magic==SOUND_MAGIC06)){
-        if(buf.s.magic==SOUND_MAGIC06){vco_fill_new(buf.s.val);converted=1;}
+    }else if(len==(int)sizeof(SoundState)&&(buf.s.magic==SOUND_MAGIC||buf.s.magic==SOUND_MAGIC07||buf.s.magic==SOUND_MAGIC06)){
+        if(buf.s.magic==SOUND_MAGIC06)vco_fill_new(buf.s.val);
+        if(buf.s.magic!=SOUND_MAGIC){vco_from07(buf.s.val);converted=1;}
         for(int m=0;m<MACHINES;m++)for(int p=0;p<4*pages[m];p++)
             if(buf.s.val[m][p]<=panels[m][p/4].knob[p%4].max)studio.val[m][p]=buf.s.val[m][p];
         studio.octave=buf.s.octave;studio.machine=buf.s.machine<MACHINES?buf.s.machine:ORGAN;
@@ -109,7 +113,7 @@ static void load_all(void){
     }
     for(int b=0;b<USER_BANKS;b++){
         if(plat_store_load(user_obj(b),&user_bank[b],sizeof user_bank[b])!=(int)sizeof user_bank[b]||
-           (user_bank[b].magic!=BANK_MAGIC&&user_bank[b].magic!=BANK_MAGIC06))
+           (user_bank[b].magic!=BANK_MAGIC&&user_bank[b].magic!=BANK_MAGIC07&&user_bank[b].magic!=BANK_MAGIC06))
             __builtin_memset(&user_bank[b],0,sizeof user_bank[b]);
     }
     if(converted)save_all();       // the 0.5 studio, now in the new parts (once)
@@ -120,13 +124,16 @@ static int user_slot(int bank,int index){for(int i=0;i<USER_SLOTS;i++)if(user_ba
 static void user_apply(int bank,int slot){
     int m=bank_machine(bank),fb=bank==USER_BANKS-1?MACHINES:m;
     int top=user_bank[bank].magic==BANK_MAGIC06?4*pages06[m]:4*pages[m];   // a 0.6 preset has nothing beyond
-    for(int k=0;k<top;k++)if(factory_scope(fb,k)&&user_bank[bank].val[slot][k]<=panels[m][k/4].knob[k%4].max)
-        studio.val[m][k]=user_bank[bank].val[slot][k];
+    uint8_t v[MAXP];__builtin_memcpy(v,user_bank[bank].val[slot],MAXP);
+    if(m==ORGAN&&user_bank[bank].magic!=BANK_MAGIC)vco_organ07(v);        // a 0.6/0.7 SuperPartner preset
+    for(int k=0;k<top;k++)if(factory_scope(fb,k)&&v[k]<=panels[m][k/4].knob[k%4].max)
+        studio.val[m][k]=v[k];
 }
 static int user_store(int bank,int slot,const char *name){
     int m=bank_machine(bank);UserBank *u=&user_bank[bank];
     if(u->magic==BANK_MAGIC06)   // the other slots of a 0.6 bank: give them the new controls' initial values
         for(int i=0;i<USER_SLOTS;i++)for(int p=4*pages06[m];p<4*pages[m];p++)u->val[i][p]=panels[m][p/4].knob[p%4].initial;
+    if(u->magic!=BANK_MAGIC&&m==ORGAN)for(int i=0;i<USER_SLOTS;i++)vco_organ07(u->val[i]);
     u->magic=BANK_MAGIC;u->used[slot]=1;__builtin_memcpy(u->name[slot],name,NAME_LEN);
     __builtin_memcpy(u->val[slot],studio.val[m],MAXP);
     return plat_store_save(user_obj(bank),u,sizeof *u)==0;
@@ -134,15 +141,17 @@ static int user_store(int bank,int slot,const char *name){
 // ---- scenes ------------------------------------------------------------------------------------------------------
 static int scene_load(int i,Scene *dst){
     static SceneObj o PLAT_POOL;
-    if(plat_store_load(OBJ_SCENE0+i/SCENES_PER_OBJ,&o,sizeof o)!=(int)sizeof o||(o.magic!=SCENE_MAGIC&&o.magic!=SCENE_MAGIC06))return 0;
+    if(plat_store_load(OBJ_SCENE0+i/SCENES_PER_OBJ,&o,sizeof o)!=(int)sizeof o||(o.magic!=SCENE_MAGIC&&o.magic!=SCENE_MAGIC07&&o.magic!=SCENE_MAGIC06))return 0;
     *dst=o.scene[i%SCENES_PER_OBJ];
     if(o.magic==SCENE_MAGIC06)vco_fill_new(dst->val);
+    if(o.magic!=SCENE_MAGIC)vco_from07(dst->val);
     return dst->used;
 }
 static int scene_store(int i,const char *name){
     static SceneObj o PLAT_POOL;
-    if(plat_store_load(OBJ_SCENE0+i/SCENES_PER_OBJ,&o,sizeof o)!=(int)sizeof o||(o.magic!=SCENE_MAGIC&&o.magic!=SCENE_MAGIC06))__builtin_memset(&o,0,sizeof o);
+    if(plat_store_load(OBJ_SCENE0+i/SCENES_PER_OBJ,&o,sizeof o)!=(int)sizeof o||(o.magic!=SCENE_MAGIC&&o.magic!=SCENE_MAGIC07&&o.magic!=SCENE_MAGIC06))__builtin_memset(&o,0,sizeof o);
     if(o.magic==SCENE_MAGIC06)for(int j=0;j<SCENES_PER_OBJ;j++)vco_fill_new(o.scene[j].val);
+    if(o.magic==SCENE_MAGIC06||o.magic==SCENE_MAGIC07)for(int j=0;j<SCENES_PER_OBJ;j++)vco_from07(o.scene[j].val);
     o.magic=SCENE_MAGIC;Scene *s=&o.scene[i%SCENES_PER_OBJ];
     s->used=1;__builtin_memcpy(s->name,name,NAME_LEN);__builtin_memcpy(s->val,studio.val,sizeof s->val);
     return plat_store_save(OBJ_SCENE0+i/SCENES_PER_OBJ,&o,sizeof o)==0;

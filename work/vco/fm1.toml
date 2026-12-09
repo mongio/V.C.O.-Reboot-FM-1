@@ -1,6 +1,6 @@
 name = "vco-studio"
-title = "V.C.O. Reboot 0.7"
-id_prefix = "FM-1_7490007"
+title = "V.C.O. Reboot 0.8"
+id_prefix = "FM-1_7490008"
 usb_manufacturer = "VCO"
 usb_product = "VCO Studio FM-1"
 licence = "MPL-2.0"

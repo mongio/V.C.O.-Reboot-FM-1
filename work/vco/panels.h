@@ -54,14 +54,14 @@ static const Page organ_pages[]={
  {"Upper / manuals",{K("1 ft",8,1),K("Key split",127,60),K("Perc harmonic",8,3),K("Perc level",100,25)}},
  {"Lower drawbars",{K("8 ft",8,7),K("4 ft",8,6),K("2 2/3 ft",8,3),K("2 ft",8,0)}},
  {"Organ controls",{K("Vibrato",100,10),K("Sustain",100,10),K("Key voice",2,0),K("Volume",100,67)}},
- {"SuperPartner rhythm",{K("Rhythm",15,10),K("Rhythm level",100,0),K("Bass level",100,0),K("Chord level",100,0)}},
+ {"SuperPartner rhythm",{K("Rhythm",15,10),K("Perc level",100,0),K("Bass level",100,0),K("Chord level",100,0)}},
  {"Bravissimo I",{K("On I",1,1),K("Duet I",1,0),K("Low I",1,0),K("Decay",100,48)}},
  {"Bravissimo II",{K("On II",1,1),K("Duet II",1,0),K("Low II",1,0),K("Arp volume",100,84)}},
  {"Bravissimo III",{K("On III",1,1),K("Duet III",1,0),K("Low III",1,0),K("Arp monitor",100,0)}},
- {"Manuals / output",{K("Local keys",2,2),K("Organ direct",100,0),K("Lane timing",1,0),EMPTY}},
+ {"Manuals / output",{K("Local keys",2,2),K("Organ direct",100,0),K("Arp octaves",1,0),EMPTY}},
  {"Extra Men / spring",{K("Extra Men",1,0),K("Extra level",100,65),K("Drum spring",100,0),K("Part output",1,1)}},
- {"Accompaniment",{K("Start",1,0),K("Bass",3,1),K("Add percussion",1,0),K("Rhythm + 2nd",15,0)}},
- {"Balance / p-f",{K("Balance",100,50),K("Extra p-f",100,60),K("Chord style",1,0),EMPTY}},
+ {"Accompaniment",{K("Start",3,0),K("Bass",3,1),K("Add percussion",1,1),K("Rhythm + 2nd",15,0)}},
+ {"Percussion / Extra",{K("Perc tone",100,50),K("Extra p-f",100,60),K("Chord style",2,0),EMPTY}},
  {"Send organ",{K("Pedals",100,100),K("DOD organ",100,100),K("Spring",100,100),K("Pan",100,50)}},
  {"Send partner / arp",{K("DOD partner",100,100),K("DOD arp",100,100),K("Pedals arp",100,100),K("Pan arp",100,50)}}
 };

@@ -191,7 +191,7 @@ static void input_poll(void){
         if(down&(1u<<B_OCTUP))studio.octave=clamp(studio.octave+1,-3,3);
         goto keys_input;
     }
-    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.7");}
+    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.8");}
     if(down&(1u<<B_FX)){select_part(m>=DOD&&m<PT9?m+1:DOD);m=studio.machine;}
     if(down&(1u<<B_GLO)){
         if(m==DR&&page_no==4&&!live_page)select_part(keyboard_part);   // the last cassette page: back
@@ -212,7 +212,7 @@ static void input_poll(void){
     if(down&(1u<<B_SEL)){
         if(!pattern_edit&&!melody_edit&&(m==ORGAN||m==MS)){
             int linked=!studio.val[MS][35];studio.val[MS][35]=studio.val[MS][34]=linked;
-            studio.val[ORGAN][37]=linked?0:82;
+            studio.val[ORGAN][37]=linked?0:82;studio.val[ORGAN][35]=linked?0:80;   // 0.8: the arp heard without the ESP
             app_say(linked?"Bravissimo > ESP":"Manual play","");dirty=1;
         }else if(!pattern_edit&&m==DR&&page_no==2){
             studio.song_count[studio.val[DR][9]]=studio.val[DR][10]+1;dirty=1;app_say("Song end set","");
@@ -344,12 +344,12 @@ static const char *knob_value(int m,int idx,int v,char *buf){
     if(m==DR&&idx==10)v++;
     if(m==DR&&idx==11){buf[0]=v>=8?'B':'A';buf[1]='1'+v%8;buf[2]=0;return buf;}
     if(m==ORGAN&&idx==43)return v?"Independent":"Organ level";
-    if(m==ORGAN&&idx==38)return v?"Layered":"Staggered";
+    if(m==ORGAN&&idx==38)return v?"5 octaves":"4 octaves";
     if(m==SR&&idx==2)return varia[v];
     if(m==ORGAN&&idx==18)return key_names[v];
     if(m==ORGAN&&(idx==20||idx==SP_RHYTHM2))return styles[v];
-    if(m==ORGAN&&idx==SP_START)return v?"Key":"Continuous";
-    if(m==ORGAN&&idx==SP_STYLE)return v?"Accordion":"Full";
+    if(m==ORGAN&&idx==SP_START){static const char *const st[]={"Continuous","Key + cont","Key","Hold"};return st[v];}
+    if(m==ORGAN&&idx==SP_STYLE){static const char *const cs[]={"Full","Accordion","Percussive"};return cs[v];}
     // 0.7: tempo divisions, pedal position, pans, Poly-800 octave and trigger
     {static const char *const div[9]={"Off","1/16","1/8T","1/8","1/8.","1/4T","1/4","1/4.","1/2"};
      if((m==DOD&&idx==DOD_SYNC)||(m==MS&&idx==MS_MGSYNC)||(m==SH&&idx==SH_LFOSYNC)||((m==CS9||m==PT9)&&idx==FX_SYNC)||(m==P800&&idx==45))return div[v];}
@@ -381,7 +381,7 @@ static void screen(void){
     if(!pattern_edit&&!melody_edit){instrument_screen(studio.machine);return;}
     int m=studio.machine;char buf[16];uint16_t amber=RGB(240,166,76),mint=RGB(126,226,187);
     cv_begin(240,54,C_BLACK);
-    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.7",amber);
+    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.8",amber);
     cv_text(183,3,&FONT_XS,vco_running()?"PLAY":"STOP",mint);
     cv_text(6,21,&FONT_M,m==DR&&page_no>=3?"Master recorder":titles[m],C_WHITE);cv_blit(0,0);
     cv_begin(240,138,C_BLACK);
