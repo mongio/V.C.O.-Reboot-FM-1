@@ -1,6 +1,6 @@
 # V.C.O. Reboot
 
-V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor.
+V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor. It's still under test, as I still can't find the way to replicate the Superpartner (Bravissimo) accompaniment section in a faithful manner.
 
 ## 0.8 TEST · the SuperPartner from Farfisa's own documents
 
