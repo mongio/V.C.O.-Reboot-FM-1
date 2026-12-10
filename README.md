@@ -2,6 +2,16 @@
 
 V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor. It's still under test, as I still can't find the way to replicate the Superpartner (Bravissimo) accompaniment section in a faithful manner.
 
+## 0.8.1 TEST · Bravissimo timing
+
+[Offline editor and installer](dist/VCO_Reboot_FM1_0_8_1_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_8_1_TEST.fwsc) · [Fox Trot A/B](dist/Bravissimo_FoxTrot_08_081.mp3)
+
+The arpeggio repeats its note and rest pattern from each downbeat. Mixed straight and triplet rhythms share the same quarter note. In Accordion mode the lowest key sounds on the chord trigger, and the remaining keys enter within one subdivision at the current tempo.
+
+The listening example plays four bars of Fox Trot at 120 BPM with the same held C major triad, percussion, bass and Bravissimo I. Version 0.8 starts at 0:00 and 0.8.1 at 0:08.5. Both halves were rendered by the corresponding public firmware engines with identical settings.
+
+The rhythm arrangements are reconstructions. The [Professional 110 manual](https://www.scribd.com/document/1035384103/owner-s-Professional-110-low) describes the 15 different arpeggio designs. Compare the sound with the [PR-110R SuperPartner demonstration](https://www.youtube.com/watch?v=BhvpK-dLMbs) and [Fox Trot demonstration](https://www.youtube.com/watch?v=jibjVEdbBGs).
+
 ## 0.8 TEST · the SuperPartner from Farfisa's own documents
 
 [Editor with installer](dist/VCO_Reboot_FM1_0_8_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_8_TEST.fwsc) · [Changes](RELEASE-0.8.md)

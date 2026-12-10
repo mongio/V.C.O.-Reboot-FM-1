@@ -191,7 +191,7 @@ static void input_poll(void){
         if(down&(1u<<B_OCTUP))studio.octave=clamp(studio.octave+1,-3,3);
         goto keys_input;
     }
-    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.8");}
+    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.8.1");}
     if(down&(1u<<B_FX)){select_part(m>=DOD&&m<PT9?m+1:DOD);m=studio.machine;}
     if(down&(1u<<B_GLO)){
         if(m==DR&&page_no==4&&!live_page)select_part(keyboard_part);   // the last cassette page: back
@@ -381,7 +381,7 @@ static void screen(void){
     if(!pattern_edit&&!melody_edit){instrument_screen(studio.machine);return;}
     int m=studio.machine;char buf[16];uint16_t amber=RGB(240,166,76),mint=RGB(126,226,187);
     cv_begin(240,54,C_BLACK);
-    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.8",amber);
+    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.8.1",amber);
     cv_text(183,3,&FONT_XS,vco_running()?"PLAY":"STOP",mint);
     cv_text(6,21,&FONT_M,m==DR&&page_no>=3?"Master recorder":titles[m],C_WHITE);cv_blit(0,0);
     cv_begin(240,138,C_BLACK);

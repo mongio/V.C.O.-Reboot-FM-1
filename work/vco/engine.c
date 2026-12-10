@@ -228,8 +228,8 @@ void vco_release(int m,int note,int lower){
 }
 #include "superpartner.inc"
 void vco_play(int yes){
-    partner_time=0;partner_pos=partner_pos2=0;partner_last_style=0;extra_env=0;partner_waiting=1;bass_env=chord_env=0;
-    pk.n=0;partner_bar=0;partner_lamp=0;brav_idx=brav_slot=brav_duet=0;
+    partner_time=0;partner_tick=0;partner_last_style=0;extra_env=0;partner_waiting=1;bass_env=chord_env=0;
+    pk.n=0;partner_bar=0;partner_lamp=0;brav_slot=brav_duet=0;
     ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=0;__builtin_memset(brav,0,sizeof brav);phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
     seq_gate=arp_gate=0;gate_left=0;acc_gate=chord_gate=0;
 }
@@ -293,19 +293,33 @@ static void brav_step(int style,int pos,float step_len){
     const BravDesign *d=&brav_design[style];
     int octs=VAL(ORGAN,38)?5:4,len=3*octs;
     if(d->mask&(1u<<pos)){
-        unsigned k;
-        if(d->shape==B_UPDOWN){unsigned per=2*len-2;k=brav_idx%per;if(k>=(unsigned)len)k=per-k;}
-        else k=brav_idx%len;
+        // The programmer addresses notes by rhythm position. Silent steps and
+        // releasing the chord must not move next bar's pattern.
+        int rank=__builtin_popcount(d->mask&((1u<<pos)-1));
+        int hits=__builtin_popcount(d->mask);
+        int peak=hits-1;
+        if(d->shape==B_UPDOWN){
+            peak=hits/2;
+            if(rank>peak)rank=hits-rank;
+        }
+        // Fit the octave sweep to the bar. Sparse designs still visit every
+        // column; dense designs can repeat pitches while keeping every attack.
+        int k;
+        if(peak>=len)k=rank*(len-1)/peak;
+        else{
+            int extra_octaves=octs-1-peak/3;
+            k=rank+3*((rank*extra_octaves+peak/2)/peak);
+        }
         if(d->shape==B_DOWN)k=len-1-k;
-        brav_idx++;
         int col=k%3,oct=octs-1-k/3;
         if(on[col]&&!duet[col])brav_voice(brav_slot++&1,col,f[col]+24-12*oct-low[col],step_len);
     }
     int every=p->subdivisions/2;
     if(pos%every==0&&(duet[0]||duet[1]||duet[2])){
         int a=-1,z=-1;for(int c=0;c<3;c++)if(duet[c]){if(a<0)a=c;z=c;}
-        int up=brav_duet++&1,col=up?z:a,note=f[col]+12-low[col];
+        int up=(pos/every)&1,col=up?z:a,note=f[col]+12-low[col];
         if(a==z&&up)note+=12;
+        brav_duet++;
         brav_voice(2,col,note,step_len*every);
     }
 }
