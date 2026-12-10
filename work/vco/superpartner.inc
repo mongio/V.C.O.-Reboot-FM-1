@@ -30,9 +30,9 @@ static const PartnerStyle partner_styles[]={
     {12,4,TRUMPETS,0x1,0x110,0x111,0x0,0x1,0x0,0x110,0x110,0x0,0x0,0x0}, // waltz
 };
 static void brav_step(int style,int pos,float step_len);
-static unsigned brav_idx,brav_slot,brav_duet;
-static float partner_time,extra_env,step_len=RATE/8.f,partner_lamp;
-static unsigned partner_pos,partner_pos2,partner_waiting,partner_bar;
+static unsigned brav_slot,brav_duet;
+static float partner_time,extra_env,partner_lamp;
+static unsigned partner_tick,partner_waiting,partner_bar;
 static int partner_last_style;
 static unsigned partner_reg;                  // the Extra Men now playing (0.8: both rhythms' when two are pressed)
 static float extra_phase[5],wah_sweep,wah_lp,wah_bp;
@@ -43,7 +43,7 @@ float vco_partner_lamp(void){return partner_lamp;}
 // The accompaniment's voices: BASS (the pedal tone: round, sustained) and BASS GUITAR ("the sharp stroke and
 // sustain of a bass guitar": a sawtooth through a closing filter); CHORDS shaped like the Partner's chord
 // modulator (a quick rise, held for the step, a short tail) or, Chord style "Percussive", struck and decaying.
-static float bass_env,bass_pluck,bass_lp,bass_saw,chord_hold,chord_env,chord_click,chord_age,accordion_lfo,chord_rise;
+static float bass_env,bass_pluck,bass_lp,bass_saw,chord_hold,chord_env,chord_click,chord_age,accordion_lfo,chord_rise,chord_spread;
 static int partner_root(void){
     int root=pk.key[0];
     for(int i=1;i<pk.n;i++)if(pk.key[i]<root)root=pk.key[i];
@@ -102,26 +102,40 @@ static float partner_drums(float n){
     pkit.lp+=0.28f*(out-pkit.lp);
     return 0.52f*(pkit.lp+(out-pkit.lp)*(0.2f+1.6f*UNIT(ORGAN,SP_TONE)));   // the 0.7 drums' loudness
 }
-static void partner_step(int style){
+// Twelve ticks per quarter express both Partner grids exactly. Twelve quarters
+// are a whole number of 3/4 and 4/4 bars, including when a second tab changes live.
+enum { PARTNER_PPQN=12, PARTNER_CYCLE=12*PARTNER_PPQN };
+static uint32_t partner_bit(const PartnerStyle *p){
+    unsigned stride=PARTNER_PPQN/p->subdivisions;
+    if(partner_tick%stride)return 0;
+    return 1u<<((partner_tick/stride)%p->steps);
+}
+static unsigned partner_percussion(const PartnerStyle *p,uint32_t bit){
+    return (bit&p->kick?1u:0)|(bit&p->snare?2u:0)|(bit&p->hat?4u:0)|
+           (bit&p->open_hat?8u:0)|(bit&p->bongo?16u:0)|(bit&p->bell?32u:0)|(bit&p->clave?64u:0);
+}
+static void partner_step(int style,float tick_len){
     const PartnerStyle *p=&partner_styles[style];
-    uint32_t bit=1u<<partner_pos,mask=0,extra=bit&p->extra;
+    uint32_t bit=partner_bit(p),extra=bit&p->extra;
+    unsigned mask=partner_percussion(p,bit);
     int second=VAL(ORGAN,SP_RHYTHM2);
     partner_reg=p->registration;
-    // Two tabs pressed together: the percussion of both, each on its own bar length, and the Extra Men of both
-    // (the manual's "special performances": Tango + Beguine, Tango with Piano ...)
-    if(second&&second!=style){const PartnerStyle *q=&partner_styles[second];
-        uint32_t b2=1u<<partner_pos2;
-        mask=(b2&q->kick?1u:0)|(b2&q->snare?2u:0)|(b2&q->hat?4u:0)|(b2&q->open_hat?8u:0)|(b2&q->bongo?16u:0)|(b2&q->bell?32u:0)|(b2&q->clave?64u:0);
-        partner_reg|=q->registration;if(b2&q->extra)extra=1;
-        if(++partner_pos2>=q->steps)partner_pos2=0;}
-    mask|=(bit&p->kick?1u:0)|(bit&p->snare?2u:0)|(bit&p->hat?4u:0)|(bit&p->open_hat?8u:0)|(bit&p->bongo?16u:0)|(bit&p->bell?32u:0)|(bit&p->clave?64u:0);
-    float accent=partner_pos==0?1.f:0.8f;
-    if(!partner_pos){partner_bar++;partner_lamp=1;}
+    if(second&&second!=style){
+        const PartnerStyle *q=&partner_styles[second];
+        uint32_t b2=partner_bit(q);
+        mask|=partner_percussion(q,b2);
+        partner_reg|=q->registration;
+        extra|=b2&q->extra;
+    }
+    float accent=bit==1?1.f:0.8f;
+    if(bit==1){partner_bar++;partner_lamp=1;}
     if(VAL(ORGAN,SP_PERC))for(int v=0;v<7;v++)if(mask&(1u<<v)){
         static const float level[7]={.9f,.7f,.5f,.5f,.8f,.6f,.7f};
         partner_hit(v,level[v]*accent);
     }
-    if(pk.n){
+    if(pk.n&&extra){extra_env=1;wah_sweep=0;}
+    if(pk.n&&bit){
+        float step_len=tick_len*(PARTNER_PPQN/p->subdivisions);
         if((bit&p->bass)&&VAL(ORGAN,SP_BASS)){
             // the patent (US 3,832,479): the bass alternates the lowest and the highest key of the chord
             int root=partner_root(),top=partner_top(),note=root;
@@ -130,17 +144,18 @@ static void partner_step(int style){
             acc_gate=1;bass_env=1;bass_pluck=1;
         }
         if(bit&p->chord){int perc=VAL(ORGAN,SP_STYLE)==2;
-            chord_gate=1;chord_env=1;chord_click=perc;chord_age=0;chord_rise=0;chord_hold=step_len*(perc?0.4f:1.6f);}
-        if(extra){extra_env=1;wah_sweep=0;}
-        brav_step(style,(int)partner_pos,step_len);
+            chord_gate=1;chord_env=1;chord_click=perc;chord_age=0;chord_rise=0;chord_hold=step_len*(perc?0.4f:1.6f);
+            // Roll low to high within one subdivision, starting on the chord trigger.
+            chord_spread=step_len/(pk.n>5?5:pk.n);}
+        brav_step(style,__builtin_ctz(bit),step_len);
     }
-    if(++partner_pos>=p->steps)partner_pos=0;
+    if(++partner_tick==PARTNER_CYCLE)partner_tick=0;
 }
 static void partner_clock(int style){
     partner_keys();
     partner_lamp*=0.9997f;
     if(style!=partner_last_style){
-        partner_last_style=style;partner_pos=partner_pos2=0;partner_time=0;
+        partner_last_style=style;partner_tick=0;partner_time=0;
         acc_gate=chord_gate=extra_env=0;partner_waiting=1;
     }
     if(!style)return;
@@ -148,12 +163,12 @@ static void partner_clock(int style){
     if(mode==START_KEY&&!lower_keys.n&&!partner_waiting){partner_waiting=1;return;}   // KEY: stops with the chord
     if(mode!=START_CONT&&partner_waiting){
         if(!lower_keys.n)return;
-        partner_waiting=0;partner_pos=partner_pos2=0;partner_time=0;
+        partner_waiting=0;partner_tick=0;partner_time=0;
     }
     if(partner_time<=0){
-        step_len=RATE*60.f/((bpm_base+VAL(DR,7))*partner_styles[style].subdivisions);
-        partner_step(style);
-        partner_time+=step_len;
+        float tick_len=RATE*60.f/((bpm_base+VAL(DR,7))*PARTNER_PPQN);
+        partner_step(style,tick_len);
+        partner_time+=tick_len;
     }
     partner_time--;
 }
@@ -172,14 +187,14 @@ static float partner_accompaniment(void){
     if(VAL(ORGAN,23)){
         float c=0;int acc_mode=VAL(ORGAN,SP_STYLE),perc=acc_mode==2;
         // ACCORDION (0.7, the 21/10/1981 recording): the left hand's chord tones enter one after another from the
-        // lowest, about 0.09 s apart, on a reed voice with a slow bellows tremolo
+        // lowest, within the first subdivision, on a reed voice with a slow bellows tremolo
         if(acc_mode==1){chord_age++;accordion_lfo=wrap(accordion_lfo+5.6f/RATE);}
         for(int h=0;h<pk.n&&h<5;h++){
             acc_chord_phase[h]=wrap(acc_chord_phase[h]+hz[pk.key[h]]/RATE);
             float ph=acc_chord_phase[h];
             if(acc_mode==1){
                 int rank=0;for(int j=0;j<pk.n&&j<5;j++)rank+=pk.key[j]<pk.key[h];
-                if(chord_age<(float)(rank+1)*0.09f*RATE)continue;
+                if(chord_age<rank*chord_spread)continue;
                 c+=(sinus(ph)+0.5f*sinus(2*ph)+0.33f*sinus(3*ph)+0.22f*sinus(4*ph)+0.12f*sinus(5*ph))*(0.85f+0.15f*sinus(accordion_lfo));
             }else c+=sinus(ph)+0.35f*sinus(2*ph)+0.18f*sinus(4*ph);   // the lower manual's flutes 8' 4' 2'
         }

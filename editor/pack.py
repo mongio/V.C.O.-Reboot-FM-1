@@ -52,11 +52,11 @@ d.factory_name.restype=C.c_char_p
 presets=[[d.factory_name(bank,i).decode() for i in range(d.factory_count(bank))] for bank in range(13)]
 js=(P/'app.js').read_text()
 # the personal package (Mario's DDM samples inside) is never written into dist/
-package=(P.parent/'personal'/'VCO_Reboot_FM1_0_8_TEST_personale.fwsc') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_8_TEST.fwsc'
+package=(P.parent/'personal'/'VCO_Reboot_FM1_0_8_1_TEST_personale.fwsc') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_8_1_TEST.fwsc'
 package.parent.mkdir(exist_ok=True)
 package.write_bytes((v/'build/vco-studio.fwsc').read_bytes())
 install_html=installer(P.parent/'work/base',package)
 payload=dict(bravissimo=bravissimo,presets=presets,installer=b64(install_html.encode()),models=models,credits=credits,images=imgs,wasm=b64((P/'core.wasm').read_bytes()),panels=panels,source=b64(b.getvalue()))
 h=(P/'layout.html').read_text().replace('__DATA__',json.dumps(payload,separators=(',',':'))).replace('__JS__',js)
-out=(P.parent/'personal'/'VCO_Reboot_FM1_0_8_Editor_personale.html') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_8_Editor.html'
+out=(P.parent/'personal'/'VCO_Reboot_FM1_0_8_1_Editor_personale.html') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_8_1_Editor.html'
 out.write_text(h);print(out,out.stat().st_size)
