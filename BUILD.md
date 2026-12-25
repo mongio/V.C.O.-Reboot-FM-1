@@ -1,3 +1,7 @@
+# Build instructions
+
+The latest 0.9 LAB build uses [BUILD-09.md](BUILD-09.md). The instructions below are retained for the historical 0.3 TEST build.
+
 # Build version 0.3 TEST
 
 Run these commands from the repository root on Linux x86-64. The firmware build requires Python 3.11 or later and Pillow. The editor build also uses GCC and Zig 0.13.0. Use a Python virtual environment for the Python packages.

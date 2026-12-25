@@ -1,15 +1,139 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V.C.O. Reboot · FM-1</title><style>
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V.C.O. Reboot · SuperPartner · FM-1</title><style>
 :root{color-scheme:light;--ink:#252722;--paper:#f6f4ee;--border:#cccac0;--accent:#bb462c;--orange:#ed7856;--rail:#242722;--mono:'Courier Prime',ui-monospace,monospace;font:15px 'Inter',Arial,sans-serif;color:var(--ink);background:var(--paper)}*{box-sizing:border-box}body{margin:0}button,select,input{font:inherit;color:inherit}button,select,.file{cursor:pointer}button,.file,select{background:transparent;border:1px solid var(--border);border-radius:5px;padding:8px 11px}button:hover,.file:hover{border-color:var(--accent)}button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid #3884bd;outline-offset:2px}button.primary{background:var(--accent);border-color:var(--accent);color:white;font-weight:650}button[aria-pressed=true]:not(.key){background:#f8dfd3;color:#76301e;border-color:#bf6951}button:disabled{opacity:.55;cursor:default}input[type=range]{accent-color:var(--accent);height:22px;cursor:pointer;min-width:0}input[type=number]{background:transparent;border:1px solid var(--border);border-radius:4px;padding:6px;width:4.7em}header{background:#1b1e19;color:#faf8f2;display:flex;align-items:center;justify-content:space-between;padding:15px clamp(15px,3vw,48px);gap:10px;border-bottom:1px solid #44473f}.brand{display:flex;align-items:center;gap:12px;font-weight:740;font-size:23px;letter-spacing:-.9px}.mark{width:37px;height:31px;display:flex;align-items:center;gap:3px;transform:skew(-10deg)}.mark i{display:block;width:5px;background:var(--orange)}.mark i:nth-child(odd){height:15px}.mark i:nth-child(even){height:28px}.rev{font:11px var(--mono);letter-spacing:.04em;color:#c5c6b7;border-left:1px solid #62645b;padding-left:13px;margin-left:4px}.hbuttons,.tools,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header button,header .file{text-decoration:none;color:#f5f4ec;border-color:#56584f;font-size:13px}.file input{position:absolute;width:1px;height:1px;opacity:0}.shell{max-width:1512px;margin:auto;display:grid;grid-template-columns:196px minmax(0,1fr);min-height:calc(100vh - 65px)}nav{background:var(--rail);padding:22px 10px 20px;color:#dfdfd5}nav h2,.over,.tiny,figcaption,.key small{font:11px var(--mono);letter-spacing:.10em;text-transform:uppercase}nav h2{margin:17px 12px 9px;color:#babeb2}nav button{display:flex;justify-content:space-between;border:0;border-radius:4px;width:100%;text-align:left;color:#ddded6;padding:10px 12px;margin:1px 0}nav button:hover{background:#373933}nav button.sel{background:#45483f;color:#fff;box-shadow:inset 3px 0 var(--orange)}nav button.sel:after{content:'●';color:var(--orange);font-size:11px}main{padding:24px clamp(18px,3.2vw,52px) 28px;min-width:0}.heading{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.over{margin:0 0 5px;color:#7a493a;font-weight:bold}.heading h1{font-family:'Archivo Narrow','Arial Narrow',Arial,sans-serif;font-size:clamp(35px,4.2vw,64px);line-height:1;letter-spacing:-.065em;margin:0}.modeltype{font-size:13px;color:#62655b;margin:8px 0 0}.desk{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(255px,.92fr);gap:15px}.photo,.module,.performance,details{border:1px solid var(--border);border-radius:8px;overflow:hidden}.photo{margin:0;background:#fff;display:flex;flex-direction:column;align-items:stretch;min-height:245px}.photo img{width:100%;height:clamp(210px,22vw,285px);object-fit:contain;display:block;padding:10px}.photo figcaption{margin-top:auto;border-top:1px solid #e1ded5;padding:7px 12px;color:#63685f;background:#f3f2eb;text-transform:none;letter-spacing:0;font-size:11px}.photo a,footer a,details a{color:inherit}.module,.performance,details{background:#fcfbf6}.strip{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;gap:10px;border-bottom:1px solid var(--border);flex-wrap:wrap}.strip h2,.performance h2{margin:0;font-size:16px;letter-spacing:-.035em}.strip select{max-width:100%;font-size:13px}.control{display:grid;grid-template-columns:minmax(90px,1fr) minmax(75px,1.1fr) minmax(52px,auto);align-items:center;gap:8px;min-height:47px;border-bottom:1px solid #e2e1d8;padding:4px 15px}.control:last-child{border:0}.control label{font-size:13px;font-weight:600}.control input[type=range]{width:100%}.control output{font:12px var(--mono);text-align:right}.control select{grid-column:span 2;font-size:13px;width:100%}.performance{margin-top:16px;padding:13px 15px 15px}.perfhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.perfhead small{font-size:12px;color:#65675f}.perfhead .tools{font-size:12px}.keys{position:relative;height:84px;display:flex;margin-top:12px;touch-action:none;user-select:none}.key{border-radius:0 0 5px 5px;flex:1;background:linear-gradient(#fffefb,#efeee8);border:1px solid #94978e;border-left:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 6px;min-width:0;font-size:10px;color:#55594e}.key:first-child{border-left:1px solid #94978e}.key.black{position:absolute;top:0;width:4.5%;height:59%;z-index:1;background:#292d28;color:#fff;border:1px solid #171a16;transform:translateX(-50%)}.key.down,.pad.down{background:var(--orange);color:black}.key small{text-transform:none;letter-spacing:0;font-size:9px}.pads{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}.pad{flex:1;min-width:64px;height:52px;background:#ecebe2}.monitor{display:flex;align-items:center;gap:8px;font:11px var(--mono);color:#54594c}.meter{width:80px;height:7px;background:#d9dbd1;border-radius:2px}.meter i{height:100%;width:0;display:block;background:#477850}.routing{margin:12px 0 0;padding:10px 12px;background:#eeeae0;border-radius:5px;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;font-size:13px}.routing select{background:#faf9f2;font-size:13px}.routing span{flex:1;min-width:190px}.keyboardHelp{font-size:12px;color:#686a61;margin:8px 0 0}details{margin-top:12px;padding:10px 13px}summary{cursor:pointer;font-weight:650;font-size:14px}details[open] summary{margin-bottom:13px}details p{font-size:13px;color:#5a5d53;line-height:1.55}.gridscroll{overflow-x:auto;margin:8px 0}.grid{display:grid;gap:3px;min-width:440px;align-items:center}.grid button,.steps button{font:11px var(--mono);padding:5px 0}.grid .on,.steps .activeStep{background:#b84930;color:#fff}.grid label{font:11px var(--mono)}.steps{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}.steps button{min-width:30px}.steps .events{border-color:#9c4c33;font-weight:bold}.steps button.current,.grid .current{outline:2px solid #757950;outline-offset:-2px}.hint{font:12px var(--mono);color:#50564b}footer{margin-top:16px;color:#63685c;font-size:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}#status{min-height:1.3em;font-size:13px;margin:8px 0 0;color:#663a28}.arrControls label{font-size:12px;display:flex;align-items:center;gap:5px}.arrControls select{padding:5px}.songInput{max-width:100%;width:340px;padding:6px;border:1px solid var(--border)}
 @media(max-width:980px){.shell{grid-template-columns:160px minmax(0,1fr)}main{padding:20px 16px}.control{grid-template-columns:minmax(75px,1fr) minmax(48px,.9fr) auto;padding:5px 9px}.desk{gap:9px;grid-template-columns:1fr 1fr}.rev{display:none}}@media(max-width:700px){header{padding:10px 12px}.brand{font-size:19px;gap:6px}.mark{width:24px;gap:2px}.hbuttons{gap:4px}header button,header .file{font-size:11px;padding:7px}.shell{display:block}nav{padding:5px 8px;display:flex;overflow:auto;gap:4px}nav button{width:auto;white-space:nowrap;margin:0;padding:8px;font-size:13px}nav h2{display:none}nav button.sel{box-shadow:inset 0 -2px var(--orange)}nav button.sel:after{display:none}.desk{grid-template-columns:1fr}.photo img{height:180px}.photo{min-height:0}.control{min-height:40px}.heading{align-items:center}.module .strip{padding:8px 12px}.keys{height:72px}main{padding:14px 10px}.performance{padding:10px}.heading h1{font-size:39px}.key small{font-size:8px}}
+/* SuperPartner live console */
+:root{--accent:#ac3e27;--rail:#202622;--ink:#1f2722;--paper:#f0eee6}
+header{background:#19201c}header .hbuttons .primary{background:#f6865a;color:#261d18;border-color:#f6865a}
+nav button[data-partner]{font-weight:bold;color:#ffab85}
+nav button.sel{background:#3a453c}
+header .rev{font-size:12px}
+button,input,select{touch-action:manipulation}
+[hidden]{display:none!important}
+nav button{min-height:40px;align-items:center}
+#status{position:sticky;bottom:10px;z-index:5;width:fit-content;max-width:100%;padding:10px;background:#ffe5c7;border-radius:4px;box-shadow:0 2px 6px #0001}
+#status:empty{display:none}
+main.live{display:flex;flex-direction:column}
+.live .heading{align-items:center}
+.live .heading h1{font-size:clamp(34px,3vw,48px)}
+.live .desk{order:1;margin-top:14px}
+.live .routing{order:1}
+.live #patternBox,.live details,.live footer,.live #status{order:2}
+#sp{border:1px solid #222b26;background:#26312c;color:#faf8eb;padding:clamp(12px,1.4vw,20px);border-radius:8px;box-shadow:inset 0 2px 0 #ffffff17,0 2px 3px #16261e22}
+#sp button,#sp select,#sp input[type=number]{background:#37453d;color:inherit;border-color:#647166;min-height:40px;font-size:13px;font-weight:650}
+#sp button:hover,#sp select:hover{border-color:#fda477}
+#sp button:focus-visible,#sp select:focus-visible,#sp input:focus-visible{outline-color:#a1dafd}
+#sp .spTitle{font:600 11px var(--mono);letter-spacing:.11em;text-transform:uppercase;color:#c3d0c3}
+.spTop,.spNav,.spTop>div,.spNav>div,.spGuide{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spTop,.spNav{justify-content:space-between}
+.spTop{padding-bottom:12px;border-bottom:1px solid #526154}
+#sp .spTop button#spPlay{background:#ffc398;border-color:#ffc398;color:#392418;min-width:94px}
+#sp .spTop button#spPlay[aria-pressed=true]{background:#ff895b;border-color:#ff895b}
+#sp button[aria-pressed=true]{background:#ff9b6e;color:#321b11;border-color:#ffc6a5}
+#sp button.spB[aria-pressed=true]{background:#aad6c7;border-color:#cfeee4;color:#13271e}
+#sp #spBpm{width:4.5em;text-align:center;color:#ffbf91;font:700 19px var(--mono);letter-spacing:.05em;background:#142019;border-color:#4e5e54}
+#spLamp{display:inline-block;width:11px;height:11px;border-radius:100%;background:#814939;box-shadow:0 0 0 2px #121e16}
+#spLamp.pulse{background:#ffc091;box-shadow:0 0 9px #ff935a}
+.spNav{margin:12px 0 10px}
+#spSummary{font:14px var(--mono);color:#fff3d4}
+#spStyles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#spStyles button{display:flex;flex-wrap:wrap;justify-content:space-between;text-align:left;gap:3px;padding:7px 8px;min-height:54px;align-content:space-between;background:#ece9d9;color:#292d24;box-shadow:inset 0 -3px #111a161c;border:1px solid #ebe5d2;line-height:1.04}
+#spStyles button:hover{border-color:#ffab79;box-shadow:inset 0 0 0 1px #e08056}
+#spStyles button b{flex-basis:100%}
+#spStyles button small{font:600 11px var(--mono);opacity:.74}
+#spStyles button[aria-pressed=true]{background:#ff9b6e;border-color:#ffc499;box-shadow:inset 0 3px #b85c35}
+#spStyles button.spB[aria-pressed=true]{background:#aad6c7;border-color:#cfeee4;box-shadow:inset 0 3px #64988a}
+#spStyles button[aria-pressed=false].other{background:#d1ded4;border:1px dashed #91a495}
+#spStyles button[aria-pressed=true] small{opacity:1}
+.spMix{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:16px 0 8px}
+.spMix>div{min-width:0}
+#sp .spMix button,#sp .spMix select{width:100%;padding:5px;min-height:38px}
+.spMix label{display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:5px;margin:10px 0 3px}
+.spMix output{font:13px var(--mono);color:#ffb38b}
+#sp .spMix input{accent-color:#ffa878;width:100%;display:block;height:25px;margin:0}
+.spGuide{border-top:1px solid #526154;padding-top:10px}
+#spHelp{line-height:1.4;font-size:13px;color:#dce8df;flex:1;min-width:170px}
+#spChords{display:flex;gap:5px;flex-wrap:wrap}
+#spChords button{min-width:46px}
+#sp select{max-width:100%}
+#sp .spNav button{min-height:36px}
+.live .performance{margin-top:12px}
+.live #play,.live #panic{display:none}
+#sp .spTop>div:first-child{gap:12px}
+@media(max-width:1100px){
+ #spStyles{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #spStyles button{min-height:46px}
+ .spMix{gap:10px}
+}
+@media(max-width:820px){
+ .spMix{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .spMix label{margin-top:6px}
+ .live .desk{grid-template-columns:1fr}
+ .live .photo{order:2;min-height:0}
+ header{flex-wrap:wrap}
+ .spGuide{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:700px){
+ .live .monitor{display:none}.live .modeltype{font-size:12px;margin:5px 0 0}
+ .live .heading{margin-bottom:10px}
+ #sp{padding:10px}
+ #spStyles button{font-size:12px;padding:6px 5px}
+ #spStyles button small{font-size:10px}
+ .spNav{margin:8px 0}
+ .spTop{padding-bottom:9px}
+ .spMix{margin:12px 0 6px}
+ header .rev{display:block;font-size:10px}
+ .spNav>div{gap:4px}
+ #sp .spNav button{padding:6px 9px}
+ .spTop>div{flex:1 1 auto}
+ .spTop>div:last-child{justify-content:space-between}
+ #sp .spTop button#spPlay{flex:1}
+ #spSummary{font-size:12px}
+ .spGuide{gap:8px}
+ #spChords{width:100%}
+ #spChords button{flex:1;padding:6px}
+ .tools button, .hbuttons button,.hbuttons .file{min-height:36px}
+}
+@media(max-width:400px){#spStyles button small:first-child{display:none}#spStyles button{overflow-wrap:anywhere;letter-spacing:-.03em}.spNav .spTitle{display:none}}
+#sp #spLines button[aria-pressed=true]{background:#ff935a;color:#24221e}#spEdit{background:#1c2520;color:#e9e7da;border:1px solid #48574e;border-radius:6px;padding:10px 12px;margin:12px 0 0}
+#spEdit summary{color:#ffb285;font-size:14px;cursor:pointer}
+#spEdit p{font-size:13px;color:#ddd;margin:9px 0}
+#spRoll{overflow:auto;max-width:100%;margin-top:9px}
+.matrix{display:grid;gap:3px;align-items:center;font:12px monospace;text-align:center;padding-bottom:7px}
+.matrix b{position:sticky;left:0;text-align:left;background:#1c2520;padding:6px 0;color:#f5eede;z-index:2}
+#sp .matrix button{min-width:0;min-height:0;height:26px;padding:0;border:1px solid #4d594f;border-radius:3px;background:#334138}
+#sp .matrix button.down{border-left:3px solid #aeb9a7}
+#sp .matrix button[aria-pressed=true]{background:#ff935a}
+#sp .matrix button.harm[aria-pressed=true]{background:#86d3b1}
+#sp .matrix .now{box-shadow:inset 0 0 0 2px #fff}
+#sp .matrix span.now{background:#fff;color:#131c17}
+#spEdit .row{gap:7px;flex-wrap:wrap}
+#spEdit .file{color:#242d28;background:#efedde}
+#spEdit select{color:#fefbf2;background:#28392e}
 </style></head><body>
-<header><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>V.C.O. Reboot <span class="rev">FM-1 / 0.7</span></div><div class="hbuttons"><a class="file" id="install" href="?install=1" target="_blank" rel="noopener">Installa su FM-1</a><label class="file">Apri scena<input type="file" id="load" accept=".bin,.vco"></label><button id="save">Salva scena</button><button class="primary" id="audio">Attiva audio</button></div></header>
+<header><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>V.C.O. Reboot <span class="rev">FM-1 / 0.9 LAB</span></div><div class="hbuttons"><a class="file" id="install" href="?install=1" target="_blank" rel="noopener">Installa su FM-1</a><label class="file">Apri scena<input type="file" id="load" accept=".bin,.vco"></label><button id="save">Salva scena</button><button class="primary" id="audio">Attiva audio</button></div></header>
 <div class="shell"><nav id="nav" aria-label="Strumenti ed effetti"></nav><main><div class="heading"><div><p class="over" id="brand"></p><h1 id="model"></h1><p class="modeltype" id="desc"></p></div><span class="monitor"><span id="audioState">Audio spento</span><span class="meter" aria-hidden="true"><i id="level"></i></span></span></div>
+<section id="sp" hidden aria-label="SuperPartner">
+ <div class="spTop">
+  <div><button id="spPlay" aria-pressed="false">▶ Play</button><i id="spLamp" aria-hidden="true"></i><label for="spBpm" class="spTitle">BPM</label><input id="spBpm" type="number" min="45" max="300" step="1" title="Tempo generale dello studio"></div>
+  <div><label class="spTitle" for="spStart">Start</label><select id="spStart" data-param="44"><option value="0">Continuous</option><option value="1">Key + cont</option><option value="2">Key</option><option value="3">Hold</option></select><button id="spPanic">Ferma tutto</button></div>
+ </div>
+ <div class="spNav"><div><span class="spTitle">Ritmo</span><button id="spA" aria-pressed="true">A · Principale</button><button id="spB" class="spB" aria-pressed="false">B · Secondo</button></div><output id="spSummary"></output></div>
+ <div id="spStyles" role="group" aria-label="Ritmi"></div>
+ <div class="spMix" id="spMix"></div>
+ <div class="spGuide"><div id="spChords" role="group" aria-label="Accordi a ritenuta sul manuale inferiore"></div><span id="spHelp"></span></div>
+<div class="spGuide" style="border-top:1px solid #48574e;padding-top:10px"><span class="spTitle">Bravissimo</span><div id="spLines" style="display:flex;gap:6px"></div><label for="spVoice35">Monitor arpeggio</label><input id="spVoice35" type="range" min="0" max="100" style="width:125px;accent-color:#ff935a"><output id="spRead"></output></div>
+<details id="spEdit"><summary id="spEditTitle">Partitura</summary>
+<p>Modifica il ritmo selezionato A o B. Basso alto sceglie la nota superiore. L’arpeggio segue solo A. Per sentirlo usa il preset Bravissimo Solo e tieni un accordo.</p>
+<div class="row"><label>Disegno <select id="spProfile"><option value="1">Phrases</option><option value="0">Classic · 0.8</option></select></label>
+<button id="spReset">Ripristina ritmo</button><button id="spExport">Esporta banco</button><label class="file">Apri banco<input hidden type="file" id="spImport" accept=".json"></label></div>
+<div id="spRoll"></div><p>Le modifiche alla griglia suonano nel browser. Esporta il banco JSON a parte per conservarle. Scena e firmware incorporato restano invariati.</p></details>
+</section>
 <div class="desk"><figure class="photo"><img id="photo" alt=""><figcaption id="credit"></figcaption></figure><section class="module"><div class="strip"><h2>Controlli</h2><select id="page" aria-label="Pagina dei controlli"></select></div><div id="presetRow" class="strip"><label for="factory">Preset</label> <select id="factory"></select> <button id="applyPreset">Carica preset</button></div><div id="params"></div></section></div>
 <div class="routing" id="routing"><label for="route"><b>Cablaggio</b></label><select id="route"><option value="manual">Manuale</option><option value="esp">Bravissimo → MS-20</option><option value="custom" disabled>Personalizzato</option></select><span id="routeHelp"></span></div>
 <section class="performance"><div class="perfhead"><div><h2 id="playTitle">Tastiera</h2><small id="playSource"></small></div><div class="tools"><button id="testNote">♪ Prova suono</button><button id="lowerOct" aria-label="Scendi di ottava">−</button><span id="oct"></span><button id="upperOct" aria-label="Sali di ottava">+</button><button id="play">▶ Play</button><button id="panic">Ferma tutto</button></div></div><div id="keys"></div><p class="keyboardHelp" id="keyHelp"></p></section>
 <div id="patternBox"></div>
 <details id="arr"><summary>Registratore multitraccia e song</summary><div class="row arrControls"><label>Pattern <select id="pat"></select></label><label>Passi <input type="number" id="len" min="1" max="32"></label><label>Traccia <select id="track"></select></label><button id="record" aria-pressed="false">● Registra</button><button id="mute" aria-pressed="false">Mute traccia</button><button id="erase">Cancella passo</button></div><div class="steps" id="steps"></div><p id="recHint">Scegli un passo, attiva Registra e suona. Per incidere dal vivo premi Play.</p><div class="row arrControls"><label><input id="song" type="checkbox">Riproduci song</label><label>Catena <input id="chain" class="songInput" aria-label="Sequenza dei pattern da 1 a 8" placeholder="1 1 2 1"></label><button id="setChain">Applica catena</button></div><p>Ogni numero richiama un pattern (1–8), fino a 32 posizioni.</p></details>
-<details><summary>Scene, MIDI e sorgenti</summary><p>La scena salva timbri, cablaggio, ritmi, sette tracce e catena dei pattern nel formato binario della scena V.C.O. Reboot 0.8 (anche i pattern DDM). Apre anche le scene 0.3–0.7. Puoi riaprirla qui. L’audio e le modifiche avvengono nel browser. Il comando MIDI collega una tastiera in ingresso allo strumento suonato nell’editor.</p><div class="row"><button id="midi">Collega ingresso MIDI</button><select id="midiPort" aria-label="Porta MIDI in ingresso" hidden></select><a id="src" download="VCO_Studio_0_3_Sorgenti.zip">Sorgenti del motore audio · MPL 2.0</a></div></details><div role="status" id="status"></div><footer>VCO Studio · M-VAVE FM-1 <span>DSP stereo / 44,1 kHz</span></footer>
+<details><summary>Scene, MIDI e sorgenti</summary><p>La scena salva timbri, cablaggio, ritmi, sette tracce e catena dei pattern nel formato binario della scena V.C.O. Reboot 0.8 (anche i pattern DDM). Apre anche le scene 0.3–0.7. Puoi riaprirla qui. L’audio e le modifiche avvengono nel browser. Il comando MIDI collega una tastiera in ingresso allo strumento suonato nell’editor.</p><div class="row"><button id="midi">Collega ingresso MIDI</button><select id="midiPort" aria-label="Porta MIDI in ingresso" hidden></select><a id="src" download="VCO_Reboot_09_LAB_Sorgenti.zip">Sorgenti del motore audio · MPL 2.0</a></div></details><div role="status" id="status"></div><footer>V.C.O. Reboot · FM-1 / 0.9 LAB · Editor e installer <span>DSP stereo / 44,1 kHz</span></footer>
 </main></div>
 <script id="data" type="application/json">__DATA__</script><script type="text/plain" id="editor-js">__JS__</script><script>
 if(new URLSearchParams(location.search).has('install')){

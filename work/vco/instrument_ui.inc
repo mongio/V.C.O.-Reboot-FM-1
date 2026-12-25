@@ -35,7 +35,24 @@ static void instrument_screen(int m){
     // 0.8: the yellow ON switch, lit on the first beat of each bar
     if(partner_view){float b=vco_partner_lamp();cv_rect(132,10,8,8,b>0.3f?RGB(255,210,40):RGB(80,66,14));}
     cv_blit(0,0);cv_begin(240,80,C_BLACK);
-    if(pixels)for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
+    if(partner_view){
+        const uint8_t *o=studio.val[ORGAN];
+        for(int lane=0;lane<2;lane++){
+            int idx=lane?SP_RHYTHM2:20,st=o[idx],y=lane*24,beat=vco_partner_beat(lane);
+            int active=st&&(!lane||(o[20]&&st!=o[20]));
+            uint16_t col=active?(lane?mint:gold):C_GRAY;
+            cv_rect(3,y,234,22,RGB(21,29,30));
+            cv_text(8,y+3,&FONT_S,lane?"B":"A",col);
+            cv_text(26,y+3,&FONT_S,knob_value(ORGAN,idx,st,value),active?C_WHITE:C_GRAY);
+            if(active)for(int j=0;j<(st>=14?3:4);j++)
+                cv_rect(162+18*j,y+6,14,10,j+1==beat?col:RGB(54,65,66));
+        }
+        number(45+studio.val[DR][7],digits);
+        int end=cv_text(6,54,&FONT_M,digits,C_WHITE);
+        cv_text(end+3,59,&FONT_XS,"BPM",C_GRAY);
+        cv_text(81,56,&FONT_S,knob_value(ORGAN,SP_START,o[SP_START],value),mint);
+        cv_text(192,56,&FONT_S,!vco_running()?"STOP":!o[20]?"OFF":vco_partner_beat(0)?"PLAY":"WAIT",gold);
+    }else if(pixels)for(unsigned i=0;i<240*80;i++)cv_px[i]=palette[pixels[i]];
     else{   // DDM and Poly-800: a drawn front, black with the maker's band, until there are photographs
         uint16_t band=m==DDM?RGB(196,40,36):RGB(70,120,190);
         cv_rect(0,6,240,68,RGB(24,24,26));cv_rect(0,58,240,6,band);
@@ -47,6 +64,14 @@ static void instrument_screen(int m){
     cv_text(5,1,&FONT_B,live_page?"Performance":panels[m][page_no].label,gold);
     for(int k=0;k<4;k++){
         int idx=panel_index(m,k),x=k*60+3;
+        if(partner_view&&page_no==12&&k==3){
+            uint16_t c=k==focus_knob?gold:mint;
+            number(45+studio.val[DR][7],digits);
+            cv_rect(x-3,23,1,58,C_DIM);cv_text(x,21,&FONT_XS,"K4",c);
+            slot_text(x,38,"BPM",C_WHITE);slot_text(x,54,digits,c);
+            cv_rect(x,75,52,2,C_DIM);int w=studio.val[DR][7]*52/255;if(w)cv_rect(x,75,w,2,c);
+            continue;
+        }
         const Knob *ctrl=&panels[m][idx/4].knob[idx%4];if(!ctrl->label)continue;
         int v=studio.val[m][idx];uint16_t col=k==focus_knob?gold:mint;
         char key[3]={'K',(char)('1'+k),0};
@@ -56,7 +81,10 @@ static void instrument_screen(int m){
         cv_rect(x,75,52,2,C_DIM);int w=v*52/ctrl->max;if(w)cv_rect(x,75,w,2,col);
     }
     int idx=panel_index(m,focus_knob);const Knob *c=&panels[m][idx/4].knob[idx%4];
-    if(c->label){
+    if(partner_view&&page_no==12&&focus_knob==3){
+        cv_text(5,82,&FONT_S,"Master tempo",C_WHITE);
+        number(45+studio.val[DR][7],digits);cv_text(235-text_w(&FONT_S,digits),82,&FONT_S,digits,gold);
+    }else if(c->label){
         const char *v=knob_value(m,idx,studio.val[m][idx],value);
         cv_text(5,82,&FONT_S,c->label,C_WHITE);cv_text(235-text_w(&FONT_S,v),82,&FONT_S,v,gold);
     }
@@ -68,7 +96,7 @@ static void instrument_screen(int m){
         if(vco_delay_ms()>300){number(2048000/vco_delay_ms(),digits);end=cv_text(61,107,&FONT_XS,"Clock",C_GRAY);
             end=cv_text(end+4,107,&FONT_XS,digits,gold);cv_text(end+3,107,&FONT_XS,"Hz",C_GRAY);}
         cv_text(185,107,&FONT_XS,studio.val[DOD][4]?"VCO MOD":"STOCK",mint);
-    }else if(partner_view){cv_text(5,107,&FONT_XS,studio.val[ORGAN][SP_START]==3?"PLAY   Lower keys: chord (HOLD)":"PLAY rhythm   Lower keys: chord",mint);
+    }else if(partner_view){cv_text(5,107,&FONT_XS,!studio.val[ORGAN][21]&&!studio.val[ORGAN][22]&&!studio.val[ORGAN][23]?"PRESET: load accompaniment":"EDIT: pages   BPM: page 3 K4",mint);
     }else if((m==MS||m==ORGAN)&&studio.val[MS][35]){
         cv_text(5,107,&FONT_XS,"ESP",mint);number(vco_frequency(),digits);
         int end=cv_text(30,107,&FONT_XS,digits,C_WHITE);cv_text(end+3,107,&FONT_XS,"Hz",C_GRAY);

@@ -5,7 +5,8 @@ const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const x=new WebAssembly.Instance(new WebAssembly.Module(bytes(data.wasm))).exports;
 x.init_editor();
 const label=(el,s)=>el.textContent=s;
-const say=s=>label($('status'),s);
+let statusTimer;
+function say(s){label($('status'),s);clearTimeout(statusTimer);statusTimer=setTimeout(()=>label($('status'),''),7000)}
 function node(tag,s){const e=document.createElement(tag);if(s!==undefined)label(e,s);return e}
 function option(el,value,s){el.add(new Option(s,value))}
 function action(el,fn){el.addEventListener('click',fn)}
@@ -88,8 +89,8 @@ function noteOff(id){
 }
 function releaseAll(){for(const id of [...held.keys()])noteOff(id)}
 function stopAll(){releaseAll();x.vco_silence();peak=0;playUI();drawSteps()}
-function playUI(){label($('play'),running()?'■ Stop':'▶ Play');$('play').setAttribute('aria-pressed',running())}
-function togglePlay(){if(!ensureAudio())return;x.vco_play(+!running());playUI();drawSteps()}
+function playUI(){spPlayUI();label($('play'),running()?'■ Stop':'▶ Play');$('play').setAttribute('aria-pressed',running())}
+function togglePlay(){if(!ensureAudio())return;if(running())spRelease();x.vco_play(+!running());playUI();drawSteps()}
 action($('panic'),stopAll);action($('play'),togglePlay);
 function routeMode(){
  const t=val(0,34),f=val(0,35),d=val(4,37);
@@ -107,6 +108,106 @@ $('route').onchange=()=>{
  dirty=true;panel();showRoute();drawKeys()
 };
 let partnerView=false;
+let spBank=20;
+const spStyles=data.panels[4][5].knobs[0].labels;
+const spChordNotes={'Do':[48,52,55],'Lam':[45,48,52],'Fa':[41,45,48],'Sol7':[43,47,50,53],'Rem':[50,53,57]};
+const spActive=()=>[...held.keys()].filter(k=>k.startsWith('sp:'));
+function spRelease(){for(const id of spActive())noteOff(id)}
+function spChordUI(){
+ const active=spActive();
+ for(const b of $('spChords').children){
+  const notes=spChordNotes[b.textContent];
+  b.setAttribute('aria-pressed',active.length===notes.length&&notes.every(n=>held.has('sp:'+n)));
+  b.disabled=armed;
+ }
+}
+function spPlayUI(){
+ label($('spPlay'),running()?'■ Stop':'▶ Play');
+ $('spPlay').setAttribute('aria-pressed',running());
+ if(!running())$('spLamp').classList.remove('pulse');
+}
+function spChord(notes){
+ if(armed||!ensureAudio())return;
+ const prev=spActive();
+ if(prev.length===notes.length&&notes.every(n=>held.has('sp:'+n))){spRelease();return}
+ if(!running()){x.vco_play(1);playUI();drawSteps()}
+ // Preserve common notes. Release the rest before adding the new voicing.
+ for(const id of prev)if(!notes.includes(held.get(id).n))noteOff(id);
+ for(const n of notes)start('sp:'+n,4,n,1,100);
+}
+function spSet(i,v){
+ x.write_value(4,i,v);dirty=true;
+ if(i===20&&(!v||v===val(4,47)))x.write_value(4,47,0);
+ if(i===47&&(!val(4,20)||v===val(4,20)))x.write_value(4,47,0);
+ if(i===20&&!v)spBank=20;
+ if([20,44,47].includes(i))spSync();
+ else spLevels();
+ if(page===Math.floor(i/4))panel();
+}
+function spLevels(){
+ for(const control of $('spMix').querySelectorAll('[data-param]')){
+  const i=+control.dataset.param,v=val(4,i);
+  if(control.tagName==='BUTTON')control.setAttribute('aria-pressed',!!v);
+  else {control.value=v;if(control.tagName==='INPUT')label($('spOut'+i),v)}
+ }
+ spHelp();
+}
+function spHelp(){
+ const a=val(4,20),mode=val(4,44);
+ let msg=['Le percussioni partono con Play.','Il primo accordo avvia il ritmo, che poi prosegue.','Il ritmo segue i tasti e si ferma al rilascio.','L’ultimo accordo resta attivo fino a Stop.'][mode];
+ if(!a)msg='Seleziona un ritmo principale per attivare SuperPartner.';
+ else if(!val(4,43)&&!val(4,37))msg='Uscita collegata all’organo a volume zero. Scegli Part output → Independent.';
+ else if(val(4,46)&&!val(4,21))msg='Percussioni attive ma con volume a zero.';
+ label($('spHelp'),msg+(armed?' Accordi rapidi disabilitati durante la registrazione.':' Premi un accordo per suonarlo, ripremilo per rilasciarlo.'));
+}
+function spSync(){
+ if(!partnerView)return;
+ const a=val(4,20),b=val(4,47);
+ if(!a)spBank=20;
+ const second=spBank===47;
+ $('spA').setAttribute('aria-pressed',!second);$('spB').setAttribute('aria-pressed',second);
+ $('spB').disabled=!a;
+ $('spBpm').value=45+val(2,7);$('spStart').value=val(4,44);
+ label($('spSummary'),'A  '+spStyles[a]+'   /   B  '+spStyles[b]);
+ for(const el of $('spStyles').children){
+  const idx=+el.dataset.style,role=idx===a&&a?'A':idx===b&&b?'B':'';
+  el.setAttribute('aria-pressed',idx===val(4,spBank));
+  el.classList.toggle('other',!!role&&idx!==val(4,spBank));
+  el.classList.toggle('spB',second);
+  el.disabled=!!(second&&idx===a);
+  label(el.children[1],role||(!idx?'—':idx>=14?'3/4':'4/4'));
+  el.setAttribute('aria-label',(second?'Ritmo B, ':'Ritmo A, ')+spStyles[idx]+(role?', attivo su '+role:''));
+ }
+ spLevels();spChordUI();spPlayUI();matrixUI();
+}
+function spBuild(){
+ for(const [idx,title] of spStyles.entries()){
+  const b=node('button');b.dataset.style=idx;
+  b.append(node('small',String(idx).padStart(2,'0')),node('small'),node('b',title==='Rhythm & Blues'?'R&B':title));
+  action(b,()=>spSet(spBank,idx));$('spStyles').append(b);
+ }
+ for(const [id,index] of [['spA',20],['spB',47]])action($(id),()=>{spBank=index;spSync()});
+ $('spStart').onchange=e=>spSet(44,+e.target.value);
+ $('spBpm').oninput=e=>{if(e.target.value&&e.target.validity.valid){x.write_value(2,7,+e.target.value-45);dirty=true}};
+ $('spBpm').onchange=()=>{$('spBpm').value=45+val(2,7)};
+ action($('spPlay'),togglePlay);action($('spPanic'),stopAll);
+ for(const [i,title,j,caption,choices] of [
+  [46,'Add Percussion',21,'Percussioni'],
+  [45,'Tipo di basso',22,'Basso',['Basso off','Bass','Bass Guitar','Bass + Guitar']],
+  [50,'Tipo di accordi',23,'Accordi',['Full','Accordion','Percussive']],
+  [40,'Extra Men',41,'Extra Men']
+ ]){
+  const col=node('div'),c=node(choices?'select':'button');c.dataset.param=i;
+  if(choices){c.setAttribute('aria-label',title);choices.forEach((v,id)=>option(c,id,v));c.onchange=()=>spSet(i,+c.value)}
+  else{label(c,title);action(c,()=>spSet(i,+!val(4,i)))}
+  const text=node('label',caption),o=node('output'),r=node('input');r.type='range';r.min=0;r.max=100;
+  o.id='spOut'+j;r.id='spLevel'+j;r.dataset.param=j;
+  text.htmlFor=r.id;text.append(o);r.oninput=()=>spSet(j,+r.value);
+  col.append(c,text,r);$('spMix').append(col);
+ }
+ for(const [name,notes] of Object.entries(spChordNotes)){const b=node('button',name);action(b,()=>spChord(notes));$('spChords').append(b)}
+}
+
 function presetBank(){return partnerView?BRAV:m}
 action($('applyPreset'),()=>{
  const index=Number($('factory').value),bank=presetBank();
@@ -114,8 +215,13 @@ action($('applyPreset'),()=>{
  if(!x.factory_apply(bank,index))return;
  dirty=true;panel();showRoute();drawKeys();drawKit();say('Preset: '+data.presets[bank][index]);
 });
+function alignNavigation(){
+ const el=$('nav').querySelector('.sel');
+ if(el&&window.innerWidth<=700)$('nav').scrollLeft=el.offsetLeft-($('nav').clientWidth-el.offsetWidth)/2;
+}
+window.addEventListener('resize',alignNavigation);
 function choose(i,partner=false){
- releaseAll();partnerView=partner;m=i;x.set_machine(i);if(i<DOD)source=i;page=partner?5:0;variant=0;
+ releaseAll();partnerView=partner;spBank=20;$('sp').hidden=!partner;document.querySelector('main').classList.toggle('live',partner);m=i;x.set_machine(i);if(i<DOD)source=i;page=partner?5:0;variant=0;
  if(!armed&&i<6){track=partner?6:i;$('track').value=track}
  document.querySelectorAll('nav button').forEach(b=>{const selected=+b.dataset.part===i&&Boolean(b.dataset.partner)===partner;b.classList.toggle('sel',selected);b.setAttribute('aria-current',selected?'true':'false')});
  const [brand,name,desc]=data.models[i];
@@ -123,7 +229,8 @@ function choose(i,partner=false){
  $('photo').src=partner?data.bravissimo:data.images[i];$('photo').alt=partner?'Farfisa SuperPartner Bravissimo':brand+' '+name;
  const [credit,url]=partner?['Foto dell’inserzione Reverb segnalata da MatrixSynth','https://www.matrixsynth.com/2025/04/farfisa-superpartner-bravissimo.html']:data.credits[i];$('credit').replaceChildren();if(url){const a=node('a',credit);a.href=url;a.target='_blank';a.rel='noopener';$('credit').append(a)}else label($('credit'),credit);
  const patches=data.presets[presetBank()];$('presetRow').style.display=patches.length?'':'none';$('factory').replaceChildren();patches.forEach((name,n)=>option($('factory'),n,name));
- $('page').replaceChildren();(partner?[5,11,12,6,7,8,10,14]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
+ $('page').replaceChildren();(partner?[5,11,12,6,7,8,10,14,9]:data.panels[m].map((_,j)=>j)).forEach(j=>option($('page'),j,data.panels[m][j].name));
+ alignNavigation();
  panel();showRoute();drawKeys();drawKit();drawSteps();
 }
 function showValue(i,v,k){
@@ -132,6 +239,7 @@ function showValue(i,v,k){
  return k.labels?k.labels[v]:String(v);
 }
 function panel(){
+ spSync();
  const holder=$('params');holder.replaceChildren();
  data.panels[m][page].knobs.forEach((k,j)=>{
   if(!k)return;const i=page*4+j,v=val(m,i),line=node('div'),lab=node('label',k.name);
@@ -142,9 +250,11 @@ function panel(){
   if(choice){for(let z=0;z<=k.max;z++)option(input,z,showValue(i,z,k))}
   else{input.type='range';input.min=0;input.max=k.max;out=node('output',showValue(i,v,k));line.append(out)}
   input.value=v;input.oninput=()=>{
+   if(partnerView&&(i===20||i===47)){spSet(i,+input.value);return}
    if(m===4&&[9,36].includes(i))releaseAll();
    x.write_value(m,i,+input.value);dirty=true;
    if(out)label(out,showValue(i,+input.value,k));
+   if(partnerView)spSync();
    if(m===DOD&&i>=4)panel();
    showRoute();if(m===4&&i===36)drawKeys();
    if(m===2||m===3||m===DDM)drawKit();
@@ -172,6 +282,7 @@ function bindNote(btn,fn){
  btn.onclick=e=>{if(e.detail!==0)return;const id='assist'+(++serial);fn(id);setTimeout(()=>noteOff(id),380)};
 }
 function drawKeys(){
+ if(partnerView)spHelp();
  const s=part(),kit=isKit(s),el=$('keys');el.replaceChildren();el.className=kit?'pads':'keys';
  label($('playTitle'),kit?'Pad ritmici':'Tastiera');label($('playSource'),(m>=DOD?'Sorgente effetti · ':'')+(s===4?(partnerView&&!armed?'Bravissimo · Inferiore':armed?(track===6?'PR-110R inferiore':'PR-110R superiore'):['PR-110R · Split','PR-110R · Superiore','PR-110R · Inferiore'][val(4,36)]):names[s]));
  label($('oct'),'Do'+(base/12-1));$('lowerOct').disabled=kit||base<=12;$('upperOct').disabled=kit||base>=96;
@@ -183,6 +294,7 @@ function drawKeys(){
  highlight();
 }
 function highlight(){
+ if(partnerView)spChordUI();
  const active=[...held.values()].filter(a=>a.s===part());
  $('keys').querySelectorAll('button').forEach(b=>b.classList.toggle('down',active.some(a=>a.n===+(b.dataset.note??b.dataset.lane))));
 }
@@ -283,15 +395,15 @@ function download(blob,name){
 }
 action($('save'),()=>{
  if(armed&&running()){say('Ferma la registrazione prima di salvare la scena.');return}
- x.set_machine(m);const b=new Uint8Array(x.memory.buffer,x.scene_out(),x.scene_size());download(new Blob([b]),'VCO_Reboot_07_scena.bin');dirty=false;say('Scena esportata.');
+ x.set_machine(m);const b=new Uint8Array(x.memory.buffer,x.scene_out(),x.scene_size());download(new Blob([b]),'VCO_Reboot_09_LAB_scena.bin');dirty=false;say('Scena esportata.');
 });
 $('load').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
-  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.8.');
+  if(file.size!==x.scene_size()&&file.size!==x.scene_old_size())throw Error('Non è una scena V.C.O. Reboot 0.3–0.9.');
   const raw=new Uint8Array(await file.arrayBuffer());new Uint8Array(x.memory.buffer,x.scene_in(),raw.length).set(raw);
   if(!x.apply_scene_len(raw.length))throw Error('La scena contiene dati non validi.');
-  held.clear();arm(false);dirty=false;step=0;choose(x.get_machine());songUI();playUI();say('Scena aperta: '+file.name);
+  held.clear();arm(false);dirty=false;step=0;choose(x.get_machine(),partnerView&&x.get_machine()===4);songUI();playUI();say('Scena aperta: '+file.name);
  }catch(err){say(err.message)}
 };
 let accessBusy=false;
@@ -303,22 +415,27 @@ function connectPort(){
   const cmd=status>>4,id='midi'+(status&15)+'-'+n,s=part();
   if(cmd===8||(cmd===9&&!v)){noteOff(id);return}
   if(cmd===9&&v){
+   if(held.has(id))noteOff(id);
    if(s===DDM){const gm=[36,38,37,48,45,42,46,49,39,63,64,65,76,56,67,68,69,54],i=gm.indexOf(n);if(i>=0&&ensureAudio())start(id,s,i,0,v)}
    else if(s===2||s===3){const map={35:0,36:0,38:1,40:1,42:2,44:2,46:3,49:s===2?4:3,51:s===2?4:3,39:s===2?5:undefined};if(map[n]!==undefined&&ensureAudio())start(id,s,map[n],0,v)}
    else noteOn(id,n,v)
   }
   if(cmd===14)x.vco_bend(s,n+(v<<7));if(cmd===11&&n===1)x.vco_wheel(s,v);
-  if(cmd===11&&(n===120||n===123))stopAll();
+  if(cmd===11&&n===120)stopAll();
+  if(cmd===11&&n===123)for(const key of [...held.keys()])if(key.startsWith('midi'+(status&15)+'-'))noteOff(key);
   if(s===5&&(cmd===10||cmd===13))x.vco_pressure(cmd===13?-1:n,cmd===13?n:v);
  };
  say('Ingresso MIDI: '+midiInput.name);
 }
+
 function midiList(){const el=$('midiPort'),old=el.value;el.replaceChildren();for(const p of midiAccess.inputs.values())if(p.state==='connected')option(el,p.id,p.name);if([...el.options].some(o=>o.value===old))el.value=old;el.hidden=!el.length;connectPort();if(!el.length)say('Nessuna tastiera MIDI in ingresso.')}
 $('midiPort').onchange=connectPort;
 action($('midi'),async()=>{if(accessBusy)return;accessBusy=true;
  try{if(!navigator.requestMIDIAccess)throw Error('Web MIDI non disponibile in questo browser.');ensureAudio();midiAccess=await navigator.requestMIDIAccess({sysex:false});midiAccess.onstatechange=midiList;midiList()}catch(err){say('MIDI: '+err.message)}finally{accessBusy=false}
 });
 function tick(){
+ if(partnerView&&$("spEdit").open)matrixHead();
+ if(partnerView&&x.vco_partner_lamp)$('spLamp').classList.toggle('pulse',running()&&x.vco_partner_lamp()>.25);
  $('level').style.width=Math.min(100,Math.sqrt(peak)*130)+'%';
  if(running()){
   if(x.ar_current()!==activeView)drawSteps();
@@ -331,4 +448,81 @@ function tick(){
 names.forEach((name,i)=>{if(i===0||i===DOD)$('nav').append(node('h2',i===0?'Strumenti':'Effetti'));const b=node('button',name);b.dataset.part=i;action(b,()=>choose(i));$('nav').append(b);if(i===4){const sub=node('button','Bravissimo!');sub.dataset.part=i;sub.dataset.partner='1';action(sub,()=>choose(i,true));$('nav').append(sub)}});
 trackNames.forEach((s,i)=>option($('track'),i,s));for(let i=0;i<8;i++)option($('pat'),i,'P'+(i+1));
 $('src').href='data:application/zip;base64,'+data.source;
-choose(0);songUI();playUI();setInterval(tick,120);
+// A separate transcription bank for comparing missing percussion and arp attacks.
+const laneNames=['Cassa','Rullante','Piatto corto','Piatto lungo','Bongo','Campana','Legnetti','Basso','Basso alto','Accordi','Extra Men','Arpeggio'];
+const matrixStyle=()=>val(4,spBank)||val(4,20);
+function meterOf(s){return [8,9,11,14].includes(s)?6:4}
+function stepCount(s){return meterOf(s)*(s>=14?3:4)}
+function spArpUI(){
+ for(const i of [24,28,32,35]){const el=$('spVoice'+i);if(!el)continue;
+ if(i===35){el.value=val(4,i);label($('spRead'),el.value)}else el.setAttribute('aria-pressed',!!val(4,i))}
+}
+for(const [i,t] of [[24,'I'],[28,'II'],[32,'III']]){
+ const k=node('button',t);k.id='spVoice'+i;k.setAttribute('aria-label','Arpeggio '+t);
+ action(k,()=>{spSet(i,+!val(4,i));spArpUI()});$('spLines').append(k)
+}
+$('spVoice35').oninput=e=>{spSet(35,+e.target.value);spArpUI()};
+const maskRead=(s,l)=>x.sp_mask(s,l,-1);
+const readBank=()=>Array.from({length:15},(_,j)=>laneNames.map((_,i)=>maskRead(j+1,i)));
+const originalBank=readBank();
+let matrixDirty=false;
+function matrixHead(){
+ const head=x.sp_head(matrixStyle());
+ for(const e of $('spRoll').querySelectorAll('[data-tick]'))e.classList.toggle('now',+e.dataset.tick===head);
+}
+function matrixUI(){
+ spArpUI();
+ const s=matrixStyle(),el=$('spRoll');
+ $('spProfile').value=val(4,39);
+ $('spEditTitle').textContent='Partitura · '+spStyles[s]+(matrixDirty?'  *':'');
+ el.replaceChildren();
+ if(!s||!$('spEdit').open)return;
+ const count=stepCount(s),div=meterOf(s);
+ const grid=node('div');grid.className='matrix';grid.style.gridTemplateColumns='108px repeat('+count+',minmax(28px,1fr))';
+ grid.append(node('b',spStyles[s]));
+ for(let i=0;i<count;i++){
+  const h=node('span',i%div?'·':1+i/div);h.dataset.tick=i;grid.append(h)
+ }
+ laneNames.forEach((name,l)=>{
+  grid.append(node('b',name));
+  const mask=maskRead(s,l);
+  for(let i=0;i<count;i++){
+   const k=node('button'),bit=1<<i;k.dataset.tick=i;
+   k.className=(i%div===0?'down ':'')+(l>6?'harm':'');
+   k.setAttribute('aria-label',name+' · passo '+(i+1));k.title=name+' · '+(i+1);
+   k.setAttribute('aria-pressed',!!(mask&bit));
+   action(k,()=>{
+    const v=maskRead(s,l)^bit;x.sp_mask(s,l,v);
+    if(l===8&&(v&bit))x.sp_mask(s,7,maskRead(s,7)|bit);
+    if(l===7&&!(v&bit))x.sp_mask(s,8,maskRead(s,8)&~bit);
+    matrixDirty=true;matrixUI();
+    $('spRoll').querySelectorAll('button')[l*count+i].focus({preventScroll:true});
+   });
+   grid.append(k)
+  }
+ });
+ el.append(grid);matrixHead();
+}
+$('spEdit').ontoggle=matrixUI;
+$('spProfile').onchange=e=>spSet(39,+e.target.value);
+action($('spReset'),()=>{const s=matrixStyle();if(!s)return;originalBank[s-1].forEach((v,l)=>x.sp_mask(s,l,v));matrixDirty=JSON.stringify(readBank())!==JSON.stringify(originalBank);matrixUI()});
+action($('spExport'),()=>{download(new Blob([JSON.stringify({format:'SuperPartner-09',lanes:laneNames,styles:spStyles.slice(1),masks:readBank()},null,2)],{type:'application/json'}),'SuperPartner-09.json');matrixDirty=false;matrixUI()});
+$('spImport').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  if(f.size>64000)throw Error();
+  const a=JSON.parse(await f.text());
+  if(a.format!=='SuperPartner-09'||!Array.isArray(a.masks)||a.masks.length!==15||
+    !a.masks.every((row,i)=>Array.isArray(row)&&row.length===12&&row.every(v=>Number.isInteger(v)&&v>=0&&v<2**stepCount(i+1))))throw Error();
+  a.masks.forEach((row,i)=>row.forEach((v,l)=>x.sp_mask(i+1,l,v)));
+  matrixDirty=false;matrixUI();say('Partiture caricate per tutti i ritmi.');
+ }catch{say('Banco non valido. Le partiture non sono state modificate.')}
+};
+window.addEventListener('beforeunload',e=>{if(matrixDirty){e.preventDefault();e.returnValue=''}});
+
+spBuild();
+// A fresh session should make sound on Play. Loaded scenes retain every level.
+const spInit=data.presets[BRAV].indexOf('Beguine Piano');
+if(spInit>=0)x.factory_apply(BRAV,spInit);
+choose(4,true);if(spInit>=0)$('factory').value=spInit;
+songUI();playUI();setInterval(tick,80);

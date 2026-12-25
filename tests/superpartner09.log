@@ -1,0 +1,7 @@
+PASS 45 BPM, 15 solo + 225 ordered pairs, 12 quarters + next downbeat, drums, bass, chords, Extra Men, lamp
+PASS 137 BPM, 15 solo + 225 ordered pairs, 12 quarters + next downbeat, drums, bass, chords, Extra Men, lamp
+PASS 300 BPM, 15 solo + 225 ordered pairs, 12 quarters + next downbeat, drums, bass, chords, Extra Men, lamp
+PASS HOLD stagger + same-block, zero velocity, KEY, KEY+CONT, STOP, octave, accordion
+PASS audio rendering and stopped clock for 15 solo rhythms
+524210 assertions, 0 failures
+Scope: native host only. Event times compared to an independent sample timeline using existing rhythm masks. No historical ROM, audio identity, USB, BLE, physical display or hardware CPU verification.

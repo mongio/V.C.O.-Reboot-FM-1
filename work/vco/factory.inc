@@ -29,7 +29,10 @@ static const FactoryPatch factory[]={
     PATCH(DOD,"Reticon Runaway",{0,96},{1,90},{2,31},{3,36},{4,1},{5,80},{6,78},{7,45}),
     PATCH(MACHINES,"01 Spring Drums",{20,10},{21,76},{22,0},{23,0},{24,0},{28,0},{32,0},{40,0},{42,78},{43,1}),
     PATCH(MACHINES,"Beguine Piano",{20,4},{21,59},{22,56},{23,42},{24,0},{28,0},{32,0},{40,1},{41,77},{42,17},{43,1}),
-    PATCH(MACHINES,"Lower to ESP",{20,10},{21,0},{22,0},{23,0},{24,1},{28,1},{32,1},{27,48},{31,84},{35,0},{38,0},{40,0},{43,1})
+    PATCH(MACHINES,"Lower to ESP",{20,10},{21,0},{22,0},{23,0},{24,1},{28,1},{32,1},{27,48},{31,84},{35,0},{38,0},{40,0},{43,1}),
+    PATCH(MACHINES,"Fox Trot Trio",{20,10},{21,58},{22,52},{23,44},{24,1},{28,1},{32,1},{35,46},{31,70},{40,1},{41,55},{43,1},{44,3}),
+    PATCH(MACHINES,"Bravissimo Solo",{20,1},{21,0},{22,0},{23,0},{24,1},{28,1},{32,1},{35,85},{31,90},{40,0},{43,1},{44,2}),
+    PATCH(MACHINES,"Samba Brass",{20,2},{21,68},{22,54},{23,39},{24,0},{28,0},{32,0},{40,1},{41,65},{43,1},{44,3})
 };
 #undef PATCH
 int factory_count(int bank){
@@ -59,7 +62,7 @@ static int factory_owns(int bank,int k){
     case SR: return k==3||k==4;
     case SH: return k!=24&&k!=25&&k!=27; // keep local sequence routing and transpose
     case ORGAN: return k<20||k==36||k==37;
-    case MACHINES: return (k>=20&&k<=35)||k==38||k>=40;
+    case MACHINES: return (k>=20&&k<=35)||k==38||k==39||k>=40;
     default: return 1;
     }
 }

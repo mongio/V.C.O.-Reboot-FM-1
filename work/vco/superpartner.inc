@@ -11,7 +11,12 @@ typedef struct {
 // snare, short cymbal, long cymbal, bass, bass on the chord's top note, chords, Extra Men, then (0.8) bongo,
 // cow bell and claves. The owner's manual names the percussion group: drum, bongo, cow bell, snare drum, claves,
 // cymbal. Extra Men registrations follow the Professional 110 owner's manual.
-static const PartnerStyle partner_styles[]={
+#ifdef __wasm__
+#define SP_ROM
+#else
+#define SP_ROM const
+#endif
+static SP_ROM PartnerStyle partner_styles[]={
     {0}, // off
     {16,4,WAH,0x4141,0x0,0x5555,0x0,0x4141,0x4100,0x1224,0x4444,0x0,0x0,0x2449}, // bossa nova
     {16,4,TROMBONE|TRUMPETS,0x909,0x5444,0xffff,0x4040,0x909,0x900,0x4a4a,0x5151,0x0,0x2525,0x0}, // samba
@@ -33,9 +38,11 @@ static void brav_step(int style,int pos,float step_len);
 static unsigned brav_idx,brav_slot,brav_duet;
 static float partner_time,extra_env,step_len=RATE/8.f,partner_lamp;
 static unsigned partner_pos,partner_pos2,partner_waiting,partner_bar;
-static int partner_last_style;
+static int partner_last_style,partner_mode;
+static unsigned partner_tick,partner_second;
+static float men_env[5],accordion_gap;
 static unsigned partner_reg;                  // the Extra Men now playing (0.8: both rhythms' when two are pressed)
-static float extra_phase[5],wah_sweep,wah_lp,wah_bp;
+static float brass_phase[5],extra_phase[5],wah_sweep,wah_lp,wah_bp;
 // 0.8: the chord the SuperPartner plays. It follows the lower manual; with START "Hold" (KEY and CONTINUOUS both
 // up on the original) it keeps the last chord after the keys are let go, "repeating the chord" (owner's manual).
 static Held pk;
@@ -58,23 +65,32 @@ static int partner_top(void){
 // first key (on the beat or the upbeat) and runs on; 2 Key - starts on the first key, always on the beat, stops
 // when the chord is let go; 3 Hold - starts on the first key and repeats the chord after it is let go.
 enum { START_CONT, START_KEYCONT, START_KEY, START_HOLD };
+// Latch on the actual key event, even when several events share an audio block.
+// Partial releases must not thin the chord one finger at a time in HOLD.
+static void partner_on(void){
+    if(running && VAL(ORGAN,SP_START)==START_HOLD)pk=lower_keys;
+}
 static int partner_ready(void){return VAL(ORGAN,SP_START)==START_CONT||!partner_waiting;}
 static void partner_keys(void){
     int mode=VAL(ORGAN,SP_START);
-    if(lower_keys.n)pk=lower_keys;
-    else if(mode!=START_HOLD)pk.n=0;
+    if(mode!=START_HOLD){if(lower_keys.n)pk=lower_keys;else pk.n=0;}
+    else if(lower_keys.n && (!pk.n||partner_mode!=mode))pk=lower_keys;
 }
 // ---- 0.8 percussion group (ADD PERCUSSION) ------------------------------------------------------------------
 // Voices after the Farfisa Partner 14S rhythm board (250 RSE service manual): bridged-T oscillators struck by a
 // pulse for the drum (55 Hz), bongo (250 Hz) and the wood (claves, higher than the Partner's 650 Hz blocks);
 // noise from a zener through LC resonators for the snare (brush) and the cymbal, the cymbal short or long;
 // an accent on the first beat of the bar. The cow bell, which the Partner lacks: two detuned squares, filtered.
-typedef struct {float amp[7],ph[4],click;DrumBand sn,cy1,cy2,bell;int ready;float lp;} PartnerKit;
+typedef struct {float amp[7],ph[5],click;DrumBand sn,cy1,cy2,bell;int ready;float lp;} PartnerKit;
 static PartnerKit pkit;
+static float skin,brush,wood;
+static void transient_reset(void){skin=brush=wood=0;}
+
 enum { PK_KICK, PK_SNARE, PK_CYS, PK_CYL, PK_BONGO, PK_BELL, PK_CLAVE };
 static void partner_hit(int v,float s){
-    if(v==PK_KICK){pkit.ph[0]=0;pkit.click=s;}
-    if(v==PK_BONGO)pkit.ph[1]=0;
+    if(v==PK_SNARE)brush=s;
+    if(v==PK_KICK){skin=s;pkit.ph[0]=0;pkit.click=s;}
+    if(v==PK_BONGO){wood=s;pkit.ph[1]=0;}
     if(v==PK_CLAVE)pkit.ph[2]=0;
     if(v==PK_CYL)pkit.amp[PK_CYS]=0;
     pkit.amp[v]=s;
@@ -85,77 +101,152 @@ static float partner_drums(float n){
         band_init(&pkit.bell,700,2.2f,RATE);pkit.ready=1;
     }
     float *a=pkit.amp,out=0;
-    if(a[PK_KICK]>0.0001f){pkit.ph[0]=wrap(pkit.ph[0]+55.f/RATE);out+=1.15f*sinus(pkit.ph[0])*a[PK_KICK];a[PK_KICK]*=0.99975f;}
+    if(a[PK_KICK]>0.0001f){pkit.ph[0]=wrap(pkit.ph[0]+(55.f+skin*28.f)/RATE);out+=1.15f*sinus(pkit.ph[0])*a[PK_KICK];a[PK_KICK]*=0.99975f;}
     out+=0.35f*pkit.click*n;pkit.click*=0.8f;
-    if(a[PK_BONGO]>0.0001f){pkit.ph[1]=wrap(pkit.ph[1]+250.f/RATE);out+=0.62f*sinus(pkit.ph[1])*a[PK_BONGO];a[PK_BONGO]*=0.99935f;}
+    if(a[PK_BONGO]>0.0001f){pkit.ph[1]=wrap(pkit.ph[1]+(250.f+wood*44.f)/RATE);out+=(.62f*sinus(pkit.ph[1])+.18f*wood*sinus(1.0f+2*pkit.ph[1]))*a[PK_BONGO];a[PK_BONGO]*=0.99935f;}
     if(a[PK_CLAVE]>0.0001f){pkit.ph[2]=wrap(pkit.ph[2]+2450.f/RATE);out+=0.42f*sinus(pkit.ph[2])*a[PK_CLAVE];a[PK_CLAVE]*=0.9985f;}
     if(a[PK_BELL]>0.0001f){
-        pkit.ph[3]=wrap(pkit.ph[3]+545.f/RATE);float p2=wrap(pkit.ph[3]*1.4954f);
+        pkit.ph[3]=wrap(pkit.ph[3]+545.f/RATE);float p2=pkit.ph[4]=wrap(pkit.ph[4]+(545.f*1.4954f)/RATE);
         float sq=(pkit.ph[3]<0.5f?0.5f:-0.5f)+(p2<0.5f?0.5f:-0.5f);
         out+=0.9f*band_run(&pkit.bell,sq)*a[PK_BELL];a[PK_BELL]*=0.99955f;
     }
+    // Short excitation of drum head and wire before the long noise tail.
+    if(brush>.0001f){pkit.lp+=.055f*brush*n;out+=.30f*brush*n;brush*=.993f;}
+    skin*=.993f;wood*=.995f;
     float sn=band_run(&pkit.sn,n);
     if(a[PK_SNARE]>0.0001f){out+=1.05f*sn*a[PK_SNARE];a[PK_SNARE]*=0.99955f;}
     float cy=band_run(&pkit.cy1,n)+0.7f*band_run(&pkit.cy2,n);
     if(a[PK_CYS]+a[PK_CYL]>0.0001f){out+=0.55f*cy*(a[PK_CYS]+a[PK_CYL]);a[PK_CYS]*=0.99945f;a[PK_CYL]*=0.99992f;}
     // VOLUME/BALANCE on the panel: volume (Rhythm level) and TONE of the percussion group, dark .. bright
     pkit.lp+=0.28f*(out-pkit.lp);
+    if(!VAL(ORGAN,SP_PERC))return 0;
     return 0.52f*(pkit.lp+(out-pkit.lp)*(0.2f+1.6f*UNIT(ORGAN,SP_TONE)));   // the 0.7 drums' loudness
+}
+// A shared 12 pulses per quarter grid covers both sixteenth and sextuplet
+// styles exactly. 144 pulses wrap at the LCM of 3/4 and 4/4 (12 quarters).
+// partner_time is a remainder in BPM-scaled samples, exact at integer tempos.
+static void partner_clear_extra(void){
+    for(int i=0;i<5;i++)men_env[i]=0;
+    partner_reg=0;extra_env=wah_sweep=wah_bp=wah_lp=0;
+}
+static void partner_clear_keys(void){
+    acc_gate=bass_env=bass_pluck=bass_saw=bass_lp=0;
+    chord_gate=chord_env=chord_click=chord_age=chord_hold=chord_rise=0;
+    partner_clear_extra();
+}
+static void partner_reset_lines(void){
+    brav_idx=brav_slot=brav_duet=0;brav[3].hold=0;
+    for(int i=0;i<3;i++){brav_led[i]=0;brav[i].hold=0;}
+}
+static void partner_reset(void){
+    partner_time=partner_tick=partner_bar=partner_pos=partner_pos2=partner_second=0;
+    partner_lamp=0;partner_last_style=partner_mode=0;partner_waiting=1;
+    transient_reset();pk.n=0;partner_clear_keys();partner_reset_lines();
+    __builtin_memset(&pkit,0,sizeof pkit);
+}
+static unsigned partner_mask(const PartnerStyle *p,unsigned b){
+    return (b&p->kick?1u:0)|(b&p->snare?2u:0)|(b&p->hat?4u:0)|
+           (b&p->open_hat?8u:0)|(b&p->bongo?16u:0)|(b&p->bell?32u:0)|(b&p->clave?64u:0);
 }
 static void partner_step(int style){
     const PartnerStyle *p=&partner_styles[style];
-    uint32_t bit=1u<<partner_pos,mask=0,extra=bit&p->extra;
-    int second=VAL(ORGAN,SP_RHYTHM2);
-    partner_reg=p->registration;
-    // Two tabs pressed together: the percussion of both, each on its own bar length, and the Extra Men of both
-    // (the manual's "special performances": Tango + Beguine, Tango with Piano ...)
-    if(second&&second!=style){const PartnerStyle *q=&partner_styles[second];
-        uint32_t b2=1u<<partner_pos2;
-        mask=(b2&q->kick?1u:0)|(b2&q->snare?2u:0)|(b2&q->hat?4u:0)|(b2&q->open_hat?8u:0)|(b2&q->bongo?16u:0)|(b2&q->bell?32u:0)|(b2&q->clave?64u:0);
-        partner_reg|=q->registration;if(b2&q->extra)extra=1;
-        if(++partner_pos2>=q->steps)partner_pos2=0;}
-    mask|=(bit&p->kick?1u:0)|(bit&p->snare?2u:0)|(bit&p->hat?4u:0)|(bit&p->open_hat?8u:0)|(bit&p->bongo?16u:0)|(bit&p->bell?32u:0)|(bit&p->clave?64u:0);
-    float accent=partner_pos==0?1.f:0.8f;
-    if(!partner_pos){partner_bar++;partner_lamp=1;}
-    if(VAL(ORGAN,SP_PERC))for(int v=0;v<7;v++)if(mask&(1u<<v)){
+    unsigned second=VAL(ORGAN,SP_RHYTHM2);
+    if(second>=sizeof(partner_styles)/sizeof(*p)||second==(unsigned)style)second=0;
+    const PartnerStyle *q=&partner_styles[second];
+    unsigned grid=12/p->subdivisions,grid2=second?12/q->subdivisions:1;
+    unsigned pos=partner_tick/grid%p->steps;
+    unsigned pos2=second?partner_tick/grid2%q->steps:0;
+    unsigned b=partner_tick%grid?0:1u<<pos;
+    unsigned b2=(!second||partner_tick%grid2)?0:1u<<pos2;
+    if(++partner_tick==144)partner_tick=0;
+    if(partner_second!=second){partner_second=second;partner_pos2=second?pos2:0;}
+    if(!(b|b2))return;
+    if(b)partner_pos=(pos+1)%p->steps;
+    if(b2)partner_pos2=(pos2+1)%q->steps;
+    if(b==1)partner_bar++;
+    if(b==1||b2==1)partner_lamp=1;
+    if(VAL(ORGAN,SP_PERC)){
+        unsigned a=partner_mask(p,b),c=partner_mask(q,b2);
+        // Coincident strikes merge. A secondary downbeat never accents an
+        // unrelated hit in the other pattern.
+        unsigned accent=(b==1?a:0)|(b2==1?c:0);
         static const float level[7]={.9f,.7f,.5f,.5f,.8f,.6f,.7f};
-        partner_hit(v,level[v]*accent);
+        for(int v=0;v<7;v++)if((a|c)&(1u<<v))
+            partner_hit(v,level[v]*(accent&(1u<<v)?1.f:.8f));
     }
-    if(pk.n){
-        if((bit&p->bass)&&VAL(ORGAN,SP_BASS)){
-            // the patent (US 3,832,479): the bass alternates the lowest and the highest key of the chord
-            int root=partner_root(),top=partner_top(),note=root;
-            if(bit&p->fifth){note=top;while(note-root>=12)note-=12;if(note==root)note=root+7;}
-            acc_inc=hz[clamp(note-12-(root>=60?12:0),0,127)]/RATE;
-            acc_gate=1;bass_env=1;bass_pluck=1;
+    if(!pk.n)return;
+    float quarter=RATE*60.f/(bpm_base+VAL(DR,7));
+    step_len=quarter/p->subdivisions;
+    if(((b&p->bass)||(b2&q->bass))&&VAL(ORGAN,SP_BASS)){
+        // One bass voice: primary wins if both issue an event on this pulse.
+        int high=(b&p->bass)?(b&p->fifth)!=0:(b2&q->fifth)!=0;
+        int root=partner_root(),note=root;
+        if(high){note=partner_top();while(note-root>12)note-=12;if(note==root)note=root+7;}
+        acc_inc=hz[clamp(note-12-(root>=60?12:0),0,127)]/RATE;
+        acc_gate=1;bass_env=1;bass_pluck=1;
+    }
+    if((b&p->chord)||(b2&q->chord)){
+        int perc=VAL(ORGAN,SP_STYLE)==2;
+        float len=(b&p->chord)?step_len:quarter/q->subdivisions;
+        chord_gate=1;chord_env=1;chord_click=perc;chord_age=0;chord_rise=0;
+        chord_hold=len*(perc?.4f:1.6f);
+        // Place the first reed on the beat. Leave room before the actual
+        // next chord, including mixed meters just one 12th of a beat apart.
+        float window=chord_hold;
+        for(unsigned j=0;j<5;j++){
+            unsigned t=partner_tick+j;
+            if((t%grid==0 && p->chord&(1u<<(t/grid%p->steps))) ||
+               (second && t%grid2==0 && q->chord&(1u<<(t/grid2%q->steps)))){
+                float span=quarter*((j+1)/12.f);
+                if(span<window)window=span;
+                break;
+            }
         }
-        if(bit&p->chord){int perc=VAL(ORGAN,SP_STYLE)==2;
-            chord_gate=1;chord_env=1;chord_click=perc;chord_age=0;chord_rise=0;chord_hold=step_len*(perc?0.4f:1.6f);}
-        if(extra){extra_env=1;wah_sweep=0;}
-        brav_step(style,(int)partner_pos,step_len);
+        accordion_gap=.70f*window/(pk.n>5?4:pk.n>1?pk.n-1:1);
+        if(accordion_gap>.09f*RATE)accordion_gap=.09f*RATE;
     }
-    if(++partner_pos>=p->steps)partner_pos=0;
+    unsigned fired=(b&p->extra?p->registration:0)|(b2&q->extra?q->registration:0);
+    if(fired){
+        for(int i=0;i<5;i++)if(fired&(1u<<i))men_env[i]=1;
+        if(fired&WAH)wah_sweep=0;
+        extra_env=1;partner_reg|=fired;
+    }
+    if(b)brav_step(style,(int)pos,step_len);
 }
 static void partner_clock(int style){
-    partner_keys();
-    partner_lamp*=0.9997f;
-    if(style!=partner_last_style){
-        partner_last_style=style;partner_pos=partner_pos2=0;partner_time=0;
-        acc_gate=chord_gate=extra_env=0;partner_waiting=1;
-    }
-    if(!style)return;
+    if((unsigned)style>=sizeof(partner_styles)/sizeof(*partner_styles))style=0;
     int mode=VAL(ORGAN,SP_START);
-    if(mode==START_KEY&&!lower_keys.n&&!partner_waiting){partner_waiting=1;return;}   // KEY: stops with the chord
-    if(mode!=START_CONT&&partner_waiting){
-        if(!lower_keys.n)return;
-        partner_waiting=0;partner_pos=partner_pos2=0;partner_time=0;
+    if(!style){
+        if(partner_last_style||pk.n)partner_reset();
+        return;
+    }
+    int first=!partner_last_style;
+    if(style!=partner_last_style){
+        partner_last_style=style;
+        // Switching a live rhythm retains the beat instead of injecting
+        // an extra downbeat at the arbitrary instant of the control change.
+        partner_reset_lines();partner_clear_extra();
+        if(first)partner_waiting=1;
+    }
+    partner_keys();
+    if(mode!=partner_mode && mode!=START_CONT && !pk.n)partner_waiting=1;
+    partner_mode=mode;
+    partner_lamp*=.9997f;
+    if(!pk.n && (bass_env||chord_env||extra_env))partner_clear_keys();
+    if(mode==START_KEY&&!lower_keys.n){
+        if(!partner_waiting){partner_waiting=1;partner_lamp=0;partner_reset_lines();}
+        return;
+    }
+    if(partner_waiting){
+        if(mode!=START_CONT&&!pk.n)return;
+        partner_waiting=0;partner_pos=partner_pos2=partner_tick=0;partner_time=0;
+        partner_reset_lines();
     }
     if(partner_time<=0){
-        step_len=RATE*60.f/((bpm_base+VAL(DR,7))*partner_styles[style].subdivisions);
         partner_step(style);
-        partner_time+=step_len;
+        partner_time+=RATE*5;
     }
-    partner_time--;
+    partner_time-=bpm_base+VAL(DR,7);
 }
 // One sample of bass + chords
 static float partner_accompaniment(void){
@@ -169,18 +260,21 @@ static float partner_accompaniment(void){
     }
     out*=UNIT(ORGAN,22);
     bass_env*=type&2?0.99975f:0.99962f;bass_pluck*=0.9965f;
-    if(VAL(ORGAN,23)){
+    if(!VAL(ORGAN,23))chord_hold=chord_env=chord_click=0;
+    else{
         float c=0;int acc_mode=VAL(ORGAN,SP_STYLE),perc=acc_mode==2;
         // ACCORDION (0.7, the 21/10/1981 recording): the left hand's chord tones enter one after another from the
-        // lowest, about 0.09 s apart, on a reed voice with a slow bellows tremolo
+        // lowest, up to 0.09 s apart, on a reed voice with a slow bellows tremolo
         if(acc_mode==1){chord_age++;accordion_lfo=wrap(accordion_lfo+5.6f/RATE);}
         for(int h=0;h<pk.n&&h<5;h++){
             acc_chord_phase[h]=wrap(acc_chord_phase[h]+hz[pk.key[h]]/RATE);
             float ph=acc_chord_phase[h];
             if(acc_mode==1){
                 int rank=0;for(int j=0;j<pk.n&&j<5;j++)rank+=pk.key[j]<pk.key[h];
-                if(chord_age<(float)(rank+1)*0.09f*RATE)continue;
-                c+=(sinus(ph)+0.5f*sinus(2*ph)+0.33f*sinus(3*ph)+0.22f*sinus(4*ph)+0.12f*sinus(5*ph))*(0.85f+0.15f*sinus(accordion_lfo));
+                float elapsed=chord_age-rank*accordion_gap;
+                if(elapsed<=0)continue;
+                float rise=elapsed<44.f?elapsed*(1.f/44.f):1.f;
+                c+=rise*(sinus(ph)+0.5f*sinus(2*ph)+0.33f*sinus(3*ph)+0.22f*sinus(4*ph)+0.12f*sinus(5*ph))*(0.85f+0.15f*sinus(accordion_lfo));
             }else c+=sinus(ph)+0.35f*sinus(2*ph)+0.18f*sinus(4*ph);   // the lower manual's flutes 8' 4' 2'
         }
         // the Partner's chord modulator: about 4 ms up, held, then a short tail (not a hard gate)
@@ -195,7 +289,15 @@ static float partner_accompaniment(void){
 // The Extra Men. WHA WHA GUITAR (0.8): a bright plucked string through a band-pass that sweeps open on each
 // stroke, as the VIP 202's automatic wha-wha (SN76131 band-pass, about 0.9 kHz at rest, triggered by the chord).
 static float extra_voice(void){
-    if(!VAL(ORGAN,40)||!VAL(ORGAN,41)||!pk.n||extra_env<.00015f)return 0;
+    if(!partner_reg||!pk.n)return 0;
+    // Keep envelopes independent, even when muted. A banjo stroke on the
+    // second pattern must not articulate or truncate the primary brass.
+    for(int i=0;i<5;i++)if(partner_reg&(1u<<i)){
+        men_env[i]*=i>=3?.9991f:.99955f;
+        if(men_env[i]<.00015f){men_env[i]=0;partner_reg&=~(1u<<i);}
+    }
+    extra_env=partner_reg!=0;
+    if(!VAL(ORGAN,40)||!VAL(ORGAN,41)||!partner_reg)return 0;
     unsigned reg=partner_reg;
     float sum=0,wah=0;
     for(int i=0;i<pk.n&&i<5;i++){
@@ -203,10 +305,14 @@ static float extra_voice(void){
         float fundamental=sinus(p),second=sinus(2*p),third=sinus(3*p);
         float voice=0;
         if(reg&WAH)wah+=2*p-1-blep(p,inc);
-        if(reg&TRUMPETS)voice+=(fundamental+.48f*second+.32f*third)*(1-extra_env*.9f)*.8f;
-        if(reg&TROMBONE)voice+=.55f*(sinus(acc_phase)+.36f*fundamental);
-        if(reg&PIANO)voice+=fundamental+.48f*extra_env*third;
-        if(reg&BANJO)voice+=.48f*fundamental+extra_env*(third+.48f*sinus(5*p));
+        if(reg&TRUMPETS)voice+=(fundamental+.48f*second+.32f*third)*(1-men_env[1]*.9f)*.8f*men_env[1];
+        if(reg&TROMBONE){
+            // Do not borrow the bass phase: brass must work with BASS switched off.
+            float t=brass_phase[i]=wrap(brass_phase[i]+inc*.5f);
+            voice+=.55f*(sinus(t)+.36f*fundamental+.18f*sinus(3*t))*men_env[2];
+        }
+        if(reg&PIANO)voice+=(fundamental+.22f*second+.48f*men_env[3]*third)*men_env[3];
+        if(reg&BANJO)voice+=(.48f*fundamental+men_env[4]*(third+.48f*sinus(5*p)+.31f*men_env[4]*sinus(7*p)))*men_env[4];
         sum+=voice;
     }
     if(reg&WAH){
@@ -214,9 +320,8 @@ static float extra_voice(void){
         wah_sweep+=(1-wah_sweep)*0.00038f;
         float fc=380.f*fm_exp2f(2.32f*wah_sweep),f=2*fm_sinf(3.14159265f*fc/RATE);
         float hp=wah-wah_lp-0.33f*wah_bp;wah_bp+=f*hp;wah_lp+=f*wah_bp;
-        sum+=1.1f*wah_bp;
+        sum+=1.1f*wah_bp*men_env[0];
     }
-    extra_env*=reg&(PIANO|BANJO)? .9991f:.99955f;
     // p/f: the Extra Men's own volume (owner's manual), under EXTRA MEN
-    return sum*.11f*extra_env*UNIT(ORGAN,41)*(0.15f+1.5f*UNIT(ORGAN,SP_PF));
+    return sum*.11f*UNIT(ORGAN,41)*(0.15f+1.5f*UNIT(ORGAN,SP_PF));
 }

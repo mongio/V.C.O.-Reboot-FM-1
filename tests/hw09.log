@@ -1,0 +1,20 @@
+  ok part == 4
+  ok part == 4
+  ok page == 5
+  ok page == 11
+  ok running == 1
+  ok part == 5
+  ok part == 4
+  ok page == 5
+  ok live == 1
+host: 14720 ms simulated, 492 blits, render 0.9% of real time (host CPU)
+  ok part == 4
+  ok factory == 0
+  ok live == 1
+  ok factory == 0
+  ok page == 5
+  ok page == 11
+  ok factory == 5
+  ok part == 0
+  ok factory == 2
+host: 2800 ms simulated, 45 blits, render 0.8% of real time (host CPU)

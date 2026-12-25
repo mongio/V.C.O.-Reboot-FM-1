@@ -58,7 +58,7 @@ static const Page organ_pages[]={
  {"Bravissimo I",{K("On I",1,1),K("Duet I",1,0),K("Low I",1,0),K("Decay",100,48)}},
  {"Bravissimo II",{K("On II",1,1),K("Duet II",1,0),K("Low II",1,0),K("Arp volume",100,84)}},
  {"Bravissimo III",{K("On III",1,1),K("Duet III",1,0),K("Low III",1,0),K("Arp monitor",100,0)}},
- {"Manuals / output",{K("Local keys",2,2),K("Organ direct",100,0),K("Arp octaves",1,0),EMPTY}},
+ {"Manuals / output",{K("Local keys",2,2),K("Organ direct",100,0),K("Arp octaves",1,0),K("Arp design",1,1)}},
  {"Extra Men / spring",{K("Extra Men",1,0),K("Extra level",100,65),K("Drum spring",100,0),K("Part output",1,1)}},
  {"Accompaniment",{K("Start",3,0),K("Bass",3,1),K("Add percussion",1,1),K("Rhythm + 2nd",15,0)}},
  {"Percussion / Extra",{K("Perc tone",100,50),K("Extra p-f",100,60),K("Chord style",2,0),EMPTY}},

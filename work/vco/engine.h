@@ -17,6 +17,7 @@ extern const float sync_beats[9];
 // 0.8: BALANCE is the percussion's tone (owner's manual: VOLUME/BALANCE = volume and tone of the percussion group)
 enum { SP_START=44, SP_BASS=45, SP_PERC=46, SP_RHYTHM2=47, SP_TONE=48, SP_PF=49, SP_STYLE=50 };
 float vco_partner_lamp(void);
+int vco_partner_beat(int lane);
 void vco_from07(uint8_t (*val)[MAXP]);
 void vco_organ07(uint8_t *organ);
 typedef struct {

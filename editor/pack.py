@@ -36,9 +36,11 @@ def svg(title,sub,band):
 from PIL import Image
 def jpg(path,w=900):
     im=Image.open(path).convert('RGB');im.thumbnail((w,w));bb=io.BytesIO();im.save(bb,'WEBP',quality=80);return 'data:image/webp;base64,'+b64(bb.getvalue())
-old=['data:image/webp;base64,' + b64((P / 'assets' / f'{i}.webp').read_bytes()) for i in range(10)]
-imgs=old[:6]+[jpg(P/'assets'/'ddm110.jpg'),jpg(P/'assets'/'poly800.jpg')]+[old[6],jpg(P/'assets'/'spring_hammond.jpg'),old[8],old[9]]
-bravissimo=jpg(P/'assets'/'bravissimo_panel.jpg')
+# Reuse the published, already resized pictures without recompressing.
+original=(P.parent/'dist/VCO_Reboot_FM1_0_8_Editor.html').read_text()
+archive=json.loads(original.split('id="data" type="application/json">')[1].split('</script>')[0])
+imgs=archive['images']
+bravissimo=archive['bravissimo']
 b=io.BytesIO()
 with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
  for name in ['factory.inc','superpartner.inc','bbd.inc','engine.c','engine.h','arranger.h','arranger.inc','rhythm.inc','pedals.inc','strings.inc','panels.h','ddm.inc','poly800.inc','LICENSE']:z.write(v/name,'vco/'+name)
@@ -52,11 +54,11 @@ d.factory_name.restype=C.c_char_p
 presets=[[d.factory_name(bank,i).decode() for i in range(d.factory_count(bank))] for bank in range(13)]
 js=(P/'app.js').read_text()
 # the personal package (Mario's DDM samples inside) is never written into dist/
-package=(P.parent/'personal'/'VCO_Reboot_FM1_0_8_TEST_personale.fwsc') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_8_TEST.fwsc'
+package=(P.parent/'personal'/'VCO_Reboot_FM1_0_9_TEST_personale.fwsc') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_9_TEST.fwsc'
 package.parent.mkdir(exist_ok=True)
 package.write_bytes((v/'build/vco-studio.fwsc').read_bytes())
 install_html=installer(P.parent/'work/base',package)
 payload=dict(bravissimo=bravissimo,presets=presets,installer=b64(install_html.encode()),models=models,credits=credits,images=imgs,wasm=b64((P/'core.wasm').read_bytes()),panels=panels,source=b64(b.getvalue()))
 h=(P/'layout.html').read_text().replace('__DATA__',json.dumps(payload,separators=(',',':'))).replace('__JS__',js)
-out=(P.parent/'personal'/'VCO_Reboot_FM1_0_8_Editor_personale.html') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_8_Editor.html'
+out=(P.parent/'personal'/'VCO_Reboot_FM1_0_9_Editor_personale.html') if PERSONAL else P.parent/'dist/VCO_Reboot_FM1_0_9_Editor.html'
 out.write_text(h);print(out,out.stat().st_size)

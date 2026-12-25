@@ -2,6 +2,19 @@
 
 V.C.O. Reboot recreates the electronic duo V.C.O.’s live setup on the M-VAVE FM-1. Two monosynths, two drum machines and two Farfisa keyboards share a sequencer and effects. In the duo’s signature patch, the Farfisa Bravissimo arpeggiator drives the MS-20 through its external signal processor. It's still under test, as I still can't find the way to replicate the Superpartner (Bravissimo) accompaniment section in a faithful manner.
 
+## 0.9 LAB · experimental SuperPartner / Bravissimo update
+
+**Latest development build (23 December 2026).** This is a LAB build, not a hardware-verified stable release.
+
+[Editor with installer](dist/VCO_Reboot_FM1_0_9_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_9_TEST.fwsc) · [Italian guide](LEGGIMI-09.md) · [Build instructions](BUILD-09.md)
+
+- Redesigned SuperPartner panel with two independent, synchronized rhythms and a browser-only editable grid of percussion and accompaniment triggers; pattern banks export/import as JSON.
+- Classic / Phrases arpeggio designs, corrected clock and Hold behaviour, revised Extra Men, Accordion attack and percussion timbres.
+- Public build uses synthesized DDM voices without private samples. The embedded installer contains the exact published firmware package (FM-1_749000900).
+- Archived host tests: 524,210 assertions passed; browser checks and emulator navigation passed. Historical fidelity and physical FM-1 testing remain open. Back up the instrument with M-Flasher before installing.
+
+![SuperPartner editor](dist/SuperPartner-09.png) ![FM-1 display](dist/panel-09.png)
+
 ## 0.8 TEST · the SuperPartner from Farfisa's own documents
 
 [Editor with installer](dist/VCO_Reboot_FM1_0_8_Editor.html) · [FM-1 firmware](dist/VCO_Reboot_FM1_0_8_TEST.fwsc) · [Changes](RELEASE-0.8.md)

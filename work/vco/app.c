@@ -4,7 +4,7 @@ static uint32_t last_keys,last_buttons,next_refresh;
 static uint8_t page_no, pattern_edit, lane, cursor, sr_edit_b, key_part[NKEYS], key_note[NKEYS], key_manual[NKEYS];
 static uint8_t last_pressure[NKEYS];
 static uint8_t keyboard_part, melody_edit, dirty, ddm_dirty, redraw=1;
-static const uint8_t partner_pages[]={5,11,12,6,7,8,10,14};
+static const uint8_t partner_pages[]={5,11,12,6,7,8,10,14,9};
 enum { PARTNER_PAGES=sizeof(partner_pages) };
 static int factory_cursor=-1;
 static uint8_t partner_view,partner_page;
@@ -162,7 +162,7 @@ static void input_poll(void){
         int p=plat_enc(EN_PRESET);plat_enc(EN_SELECT);plat_enc(EN_ALGO);
         if(down&(1u<<B_HOME)){system_view=0;}
         else{if(p||delta[0]||down)system_input(down,p,delta);
-            if(down&(1u<<B_PLAY))post(3,0,0,!vco_running());
+            if(down&(1u<<B_PLAY)){post(3,0,0,!vco_running());next_refresh=plat_ms()+35;}
             goto keys_input;}
     }
     // ALGO: the instruments in playing order, the Bravissimo after the organ, the multitrack last (effects: FX)
@@ -186,12 +186,12 @@ static void input_poll(void){
     if(arrange_view){
         int delta[4];for(int i=0;i<4;i++)delta[i]=plat_enc(EN_K1+i);
         ar_panel(down,plat_enc(EN_SELECT),plat_enc(EN_PRESET),delta);
-        if(down&(1u<<B_PLAY))post(3,0,0,!vco_running());
+        if(down&(1u<<B_PLAY)){post(3,0,0,!vco_running());next_refresh=plat_ms()+35;}
         if(down&(1u<<B_OCTDN))studio.octave=clamp(studio.octave-1,-3,3);
         if(down&(1u<<B_OCTUP))studio.octave=clamp(studio.octave+1,-3,3);
         goto keys_input;
     }
-    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.8");}
+    if(down&(1u<<B_HOME)){select_part(studio.machine>=DOD?keyboard_part:studio.machine);m=studio.machine;app_say("V.C.O. REBOOT","0.9 LAB");}
     if(down&(1u<<B_FX)){select_part(m>=DOD&&m<PT9?m+1:DOD);m=studio.machine;}
     if(down&(1u<<B_GLO)){
         if(m==DR&&page_no==4&&!live_page)select_part(keyboard_part);   // the last cassette page: back
@@ -229,7 +229,7 @@ static void input_poll(void){
         }else if(pattern_edit){set_step(cursor,1);cursor=(cursor+1)%grid_length();}
         else if(melody_edit)seq_push(128);
     }
-    if(down&(1u<<B_PLAY))post(3,0,0,!vco_running());
+    if(down&(1u<<B_PLAY)){post(3,0,0,!vco_running());next_refresh=plat_ms()+35;}
     if(down&(1u<<B_OCTDN)){if(melody_edit&&buttons&(1u<<B_REC)){studio.count=0;app_say("Sequence cleared","");}else studio.octave=clamp(studio.octave-1,-3,3);dirty=1;}
     if(down&(1u<<B_OCTUP)){studio.octave=clamp(studio.octave+1,-3,3);dirty=1;}
     d=plat_enc(EN_SELECT);
@@ -266,6 +266,10 @@ static void input_poll(void){
             if(k==2){int p=m==DR?2:m==DDM?4*sr_edit_b+1:1;studio.val[m][p]=set_value(studio.val[m][p],change,m==DDM?31:7);cursor=0;}
             if(k==3){if(m==SR||m==DDM)sr_edit_b=change>0;else studio.val[DR][1]=change>0;}
         }else{
+            if(partner_view&&page_no==12&&k==3){
+                studio.val[DR][7]=set_value(studio.val[DR][7],change,255);
+                focus_knob=k;dirty=redraw=1;continue;
+            }
             int idx=panel_index(m,k);const Knob *control=&panels[m][idx/4].knob[idx%4];
             if(!control->label)continue;focus_knob=k;studio.val[m][idx]=set_value(studio.val[m][idx],change,control->max);
         }
@@ -344,6 +348,7 @@ static const char *knob_value(int m,int idx,int v,char *buf){
     if(m==DR&&idx==10)v++;
     if(m==DR&&idx==11){buf[0]=v>=8?'B':'A';buf[1]='1'+v%8;buf[2]=0;return buf;}
     if(m==ORGAN&&idx==43)return v?"Independent":"Organ level";
+    if(m==ORGAN&&idx==39)return v?"Phrases":"Classic";
     if(m==ORGAN&&idx==38)return v?"5 octaves":"4 octaves";
     if(m==SR&&idx==2)return varia[v];
     if(m==ORGAN&&idx==18)return key_names[v];
@@ -381,7 +386,7 @@ static void screen(void){
     if(!pattern_edit&&!melody_edit){instrument_screen(studio.machine);return;}
     int m=studio.machine;char buf[16];uint16_t amber=RGB(240,166,76),mint=RGB(126,226,187);
     cv_begin(240,54,C_BLACK);
-    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.8",amber);
+    cv_text(6,3,&FONT_XS,"VCO   /   REBOOT 0.9",amber);
     cv_text(183,3,&FONT_XS,vco_running()?"PLAY":"STOP",mint);
     cv_text(6,21,&FONT_M,m==DR&&page_no>=3?"Master recorder":titles[m],C_WHITE);cv_blit(0,0);
     cv_begin(240,138,C_BLACK);
@@ -421,7 +426,7 @@ void app_frame(void){
     static uint32_t gov_at;
     if(plat_ms()-gov_at>500){gov_at=plat_ms();uint32_t c=plat_cpu_pct();
         if(c>88&&vco_governor<2)vco_governor++;else if(c<70&&vco_governor>0)vco_governor--;}
-    if(redraw||plat_ms()>=next_refresh){screen();redraw=0;next_refresh=plat_ms()+240;
+    if(redraw||plat_ms()>=next_refresh){screen();redraw=0;next_refresh=plat_ms()+(partner_view&&vco_running()?90:240);
         // the keys' backlight: off / half / full (GLO > SYSTEM, saved); played keys stay full
         plat_lights((vco_running()?LED_PLAY_GREEN:0)|(dirty?1u<<B_SAVE:0),last_keys,0,key_light?(1u<<NKEYS)-1:0,key_light);}
 }

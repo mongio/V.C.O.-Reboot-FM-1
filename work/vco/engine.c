@@ -67,7 +67,7 @@ void vco_wheel(int m,int v){if(m==MS||m==SH)wheel[m]=v/127.f;}
 
 static float acc_chord_phase[5];
 typedef struct {float phase[2],inc[2],amp,lp,hold;int voices;unsigned idx;} BravLine;
-static BravLine brav[3];
+static BravLine brav[4];
 static float brav_led[3];
 // Controls added after 0.6 (index >= 4 x its 0.6 pages): a 0.6 studio, preset or scene has zeros there, so they
 // take their initial values (sends at 100, pans in the middle, sync off ...)
@@ -192,8 +192,10 @@ void vco_hit(int kit,int lane,float strength){
     if(lane==2&&kit==0)d->amp[3]=0;
     if(lane==5)d->clap_age=0;
 }
+static void partner_on(void);
 void vco_note(int m,int note,int vel,int lower){
-    if(note<0||note>127)return;
+    if(note<0||note>127||vel<0||vel>127)return;
+    if(!vel){vco_release(m,note,lower);return;}
     if(m==MAKER)strings_key(note,1);
     if(m==DR||m==SR){vco_hit(m-DR,note%(m==DR?6:4),vel/127.0f);return;}
     if(m==DDM){ddm_hit(note%DDM_VOICES,vel/127.0f);return;}
@@ -207,7 +209,7 @@ void vco_note(int m,int note,int vel,int lower){
     }
     if(m!=ORGAN&&m!=MAKER)return;
     int k=m==MAKER,lo=m==ORGAN&&(lower==1||(lower==0&&note<VAL(ORGAN,9))),idx=-1;
-    if(lo)push_key(&lower_keys,note);
+    if(lo){push_key(&lower_keys,note);partner_on();}
     for(int i=0;i<POLY;i++)if(tone[k][i].used&&tone[k][i].note==note&&tone[k][i].lower==lo){idx=i;break;}
     if(idx<0)for(int i=0;i<POLY;i++)if(!tone[k][i].used||!tone[k][i].gate){idx=i;break;}
     if(idx<0)idx=poly_next[k]++%POLY;
@@ -227,9 +229,16 @@ void vco_release(int m,int note,int lower){
     if(m==ORGAN&&lower!=2)pop_key(&lower_keys,note);
 }
 #include "superpartner.inc"
+// Return a 1-based beat, zero when stopped or waiting for the keyboard.
+int vco_partner_beat(int lane){
+    if(!running||partner_waiting||!VAL(ORGAN,20))return 0;
+    int st=VAL(ORGAN,lane?SP_RHYTHM2:20);
+    if(!st||st>15||(lane&&st==VAL(ORGAN,20)))return 0;
+    const PartnerStyle *p=&partner_styles[st];
+    return 1+((partner_tick+143)%144/12)%(p->steps/p->subdivisions);
+}
 void vco_play(int yes){
-    partner_time=0;partner_pos=partner_pos2=0;partner_last_style=0;extra_env=0;partner_waiting=1;bass_env=chord_env=0;
-    pk.n=0;partner_bar=0;partner_lamp=0;brav_idx=brav_slot=brav_duet=0;
+    partner_reset();
     ar_transport(yes);running=yes;step_left=sh_clock_left=0;tick_id=0;__builtin_memset(brav,0,sizeof brav);phase_step[0]=phase_step[1]=measure_sr=measure_dr=arp_cursor=seq_cursor=0;ddm_reset();
     seq_gate=arp_gate=0;gate_left=0;acc_gate=chord_gate=0;
 }
@@ -273,10 +282,30 @@ static void clock_sh(float interval){
 // The voice: divider squares (the patent takes the notes from the top octave and divides them), 8' plus 4'.
 typedef struct {uint8_t shape;uint32_t mask;} BravDesign;
 enum { B_UP, B_DOWN, B_UPDOWN };
-static const BravDesign brav_design[16]={{0,0},
+static SP_ROM BravDesign brav_design[16]={{0,0},
     {B_UPDOWN,0xffff},{B_UP,0xffff},{B_DOWN,0x5d5d},{B_UPDOWN,0x5555},{B_UP,0xdbdb},{B_DOWN,0xffff},{B_UP,0xffff},
     {B_UPDOWN,0x6db6db},{B_UP,0x6db6db},{B_UPDOWN,0x5555},{B_UPDOWN,0xffffff},{B_UP,0x5555},{B_DOWN,0x5b5b},
     {B_UPDOWN,0x36db6},{B_UP,0xfff}};
+// Proposed contours, not ROM transcriptions. Each digit selects a register.
+// In Phrases each enabled column owns a separate divider/envelope. A
+// smaller chord repeats its available columns instead of inserting holes.
+static const char *const phr[16]={"","01232321","01212323","321021","012321","012312","321210",
+    "01230123","01232121","01231232","01232101","01233210","0123","321201","012321","012321"};
+#ifdef __wasm__
+// Editor working copy. No changes to the firmware image or the scene ABI.
+int sp_mask(int style,int lane,int value){
+    if(style<1||style>15||lane<0||lane>11)return -1;
+    PartnerStyle *p=&partner_styles[style];
+    uint32_t *field[]={&p->kick,&p->snare,&p->hat,&p->open_hat,&p->bongo,&p->bell,&p->clave,&p->bass,&p->fifth,&p->chord,&p->extra,&brav_design[style].mask};
+    if(value>=0)*field[lane]=(unsigned)value&((1u<<p->steps)-1);
+    return (int)*field[lane];
+}
+int sp_head(int style){
+    if(!running||partner_waiting||style<1||style>15)return -1;
+    const PartnerStyle *p=&partner_styles[style];
+    return ((partner_tick+143)%144)/(12/p->subdivisions)%p->steps;
+}
+#endif
 static void brav_voice(int slot,int col,int note,float step_len){
     BravLine *b=&brav[slot];
     b->voices=1;b->inc[0]=hz[clamp(note,0,124)]/RATE;
@@ -294,19 +323,42 @@ static void brav_step(int style,int pos,float step_len){
     int octs=VAL(ORGAN,38)?5:4,len=3*octs;
     if(d->mask&(1u<<pos)){
         unsigned k;
+        if(VAL(ORGAN,39)){
+            int cols[3],count=0;
+            for(int j=0;j<3;j++)if(on[j]&&!duet[j])cols[count++]=j;
+            if(count){
+                const char *seq=phr[style];
+                unsigned length=0;while(seq[length])length++;
+                unsigned group=(brav_idx/count)%length;
+                int reg=seq[group]-'0';
+                if(octs==5){
+                    // Insert an additional register above the original summit.
+                    unsigned peak=0;while(peak<length && seq[peak]!='3')peak++;
+                    group=(brav_idx/count)%(length+1);
+                    if(group==peak+1){reg=4;group=peak;}
+                    else {if(group>peak+1)group--;reg=seq[group]-'0';}
+                }
+                int desc=seq[(group+1)%length]<seq[group];
+                int lane=brav_idx%count;
+                int col=cols[desc?count-1-lane:lane];
+                brav_voice(col,col,f[col]+24-12*(octs-1-reg)-low[col],step_len);
+                brav_idx++;
+            }
+        }else{
         if(d->shape==B_UPDOWN){unsigned per=2*len-2;k=brav_idx%per;if(k>=(unsigned)len)k=per-k;}
         else k=brav_idx%len;
         if(d->shape==B_DOWN)k=len-1-k;
         brav_idx++;
         int col=k%3,oct=octs-1-k/3;
         if(on[col]&&!duet[col])brav_voice(brav_slot++&1,col,f[col]+24-12*oct-low[col],step_len);
+        }
     }
     int every=p->subdivisions/2;
     if(pos%every==0&&(duet[0]||duet[1]||duet[2])){
         int a=-1,z=-1;for(int c=0;c<3;c++)if(duet[c]){if(a<0)a=c;z=c;}
         int up=brav_duet++&1,col=up?z:a,note=f[col]+12-low[col];
         if(a==z&&up)note+=12;
-        brav_voice(2,col,note,step_len*every);
+        brav_voice(VAL(ORGAN,39)?3:2,col,note,step_len*every);
     }
 }
 static float brav_square(float p,float inc){return (p<0.5f?1.f:-1.f)+blep(p,inc)-blep(wrap(p+0.5f),inc);}
@@ -315,9 +367,9 @@ static float bravissimo_audio(void){
     int live=running&&pk.n&&VAL(ORGAN,20);
     // DECAY 0: plucked (about 60 ms); 100: held at full until the line moves on
     float u=UNIT(ORGAN,27),held=1.f-1.f/(RATE*(0.06f+6.f*u*u*u)),released=0.9985f;
-    for(int l=0;l<3;l++){
+    for(int l=0;l<4;l++){
         BravLine *b=&brav[l];
-        brav_led[l]*=0.9995f;
+        if(l<3)brav_led[l]*=0.9995f;
         if(b->amp<0.00005f)continue;
         if(!live)b->hold=0;
         b->amp*=b->hold>0?held:released;
@@ -325,7 +377,8 @@ static float bravissimo_audio(void){
         float v=0;
         for(int k=0;k<b->voices;k++){
             float p=b->phase[k]=wrap(b->phase[k]+b->inc[k]),p2=wrap(2*p);
-            v+=brav_square(p,b->inc[k])+0.5f*brav_square(p2,2*b->inc[k]);   // 8' + 4'
+            if(b->inc[k]<.48f)v+=brav_square(p,b->inc[k]);
+            if(b->inc[k]<.24f)v+=.5f*brav_square(p2,2*b->inc[k]);   // 8' + 4'
         }
         b->lp+=0.42f*(v-b->lp);        // the divider's square, softened (about 3 kHz)
         sample+=b->lp*b->amp;
